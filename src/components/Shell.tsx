@@ -1,6 +1,6 @@
 import { Mail } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { legalLinks, site } from '../data/site';
+import { amazonDisclosure, legalLinks, site } from '../data/site';
 import { BackToGroups } from './BackToGroups';
 
 function Logo() {
@@ -113,6 +113,7 @@ export function Footer() {
             <span className="footer-desktop-copy">Podemos receber comissão por compras feitas por links de afiliados.</span>
             <span className="footer-mobile-copy">Podemos receber comissões por links de afiliados.</span>
           </p>
+          <p className="footer-disclosure">{amazonDisclosure}</p>
         </div>
       </div>
     </footer>

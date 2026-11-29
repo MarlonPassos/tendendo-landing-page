@@ -13,6 +13,7 @@ export const legalLinks = {
   'links-de-afiliados': 'Transparência sobre Links de Afiliados',
 };
 
+export const amazonDisclosure = 'Como Associado da Amazon, eu ganho com compras qualificadas.';
 export const affiliate = 'Alguns links compartilhados são links de afiliados. Podemos receber comissão por compras elegíveis, sem custo adicional decorrente dessa comissão para você.';
 export const pricing = 'Preços, disponibilidade, frete e promoções podem mudar sem aviso prévio. Confirme as condições finais na loja responsável.';
 export const whatsappPrivacy = 'A participação é gratuita e voluntária. Ao entrar, outros participantes podem ver seu número ou informações do seu perfil, conforme as configurações do WhatsApp.';

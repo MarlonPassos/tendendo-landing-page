@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Header } from '../../components/Shell';
 import { notFound } from 'next/navigation';
-import { affiliate, legalLinks, metaPixelId, pricing, site, whatsappPrivacy } from '../../data/site';
+import { affiliate, amazonDisclosure, legalLinks, metaPixelId, pricing, site, whatsappPrivacy } from '../../data/site';
 
 // Atualize esta data sempre que alterar o texto das páginas legais.
 const updatedAt = '26 de novembro de 2026';
@@ -29,6 +29,7 @@ const pages = {
   ],
   'links-de-afiliados': [
     ['Como funcionam os links', affiliate],
+    ['Amazon', `${amazonDisclosure} O Tendendo participa do Programa de Associados da Amazon.com.br, e links para produtos da Amazon podem gerar comissão, sem custo adicional para você.`],
     ['Onde você compra', 'A compra é concluída diretamente na loja responsável. O Tendendo divulga ofertas e não realiza vendas diretas.'],
     ['Condições das ofertas', pricing],
   ],
