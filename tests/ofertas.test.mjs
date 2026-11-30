@@ -136,49 +136,74 @@ test('vitrine vazia: mensagem clara, grupos do WhatsApp e home sem carrossel', t
   assert.match(home, /href="\/ofertas\/"/);
 });
 
+const idsDe = trecho => [...trecho.matchAll(/data-oferta-id="([^"]+)"/g)].map(item => item[1]);
+const cartoesDe = pagina => pagina.split('<li class="oferta-card"').slice(1);
+
 test('a vitrine com ofertas cumpre as regras de divulgação e links', t => {
   if (!exige(t, 'fixtures', 'producao')) return;
   const pagina = html('ofertas/index.html');
   assert.equal([...pagina.matchAll(/<h1[\s>]/g)].length, 1);
-  assert.match(pagina, /Ofertas do dia/);
   assert.match(pagina, /rel="canonical" href="https:\/\/tendendo\.com\/ofertas\/"/);
-  assert.match(pagina, /Como participante do Programa de Associados da Amazon, sou remunerado pelas compras qualificadas efetuadas\./);
   const botoes = [...pagina.matchAll(/<a\b[^>]*>Ver na loja/g)].map(item => item[0]);
-  assert.ok(botoes.length >= 2);
+  assert.ok(botoes.length >= 1);
   for (const botao of botoes) {
     assert.ok(botao.includes('rel="sponsored noopener noreferrer"'));
     assert.ok(botao.includes('target="_blank"'));
     assert.doesNotMatch(botao, /href="\/|bit\.ly|tinyurl/);
   }
-  assert.match(pagina, /Veja o preço atualizado na loja/);
   assert.match(pagina, /Conferido em \d{2}\/\d{2} às \d{2}:\d{2}/);
   assert.match(pagina, /loading="lazy"/);
-  const amazon = pagina.split('<li class="oferta-card"').slice(1).filter(item => item.includes('data-oferta-id="amazon-'));
-  assert.ok(amazon.length > 0);
+  // Regras da Amazon valem para qualquer cartão da Amazon que estiver no build.
+  const amazon = cartoesDe(pagina).filter(item => item.includes('data-oferta-id="amazon-'));
   for (const cartao of amazon) {
     assert.doesNotMatch(cartao, /R\$|%/);
-    assert.match(cartao, /Programa de Associados da Amazon/);
+    assert.match(cartao, /Veja o preço atualizado na loja/);
+    assert.match(cartao, /Como participante do Programa de Associados da Amazon, sou remunerado pelas compras qualificadas efetuadas\./);
   }
-  assert.match(pagina, /data-offer-id="amazon-B09B8VGCR8"/);
-  assert.match(html('ofertas/tecnologia/index.html'), /Echo Dot com Alexa/);
-  assert.ok(html('index.html').indexOf('home-ofertas-title') < html('index.html').indexOf('id="grupos"'));
+  // Preço de outras lojas sempre acompanhado da data de conferência.
+  for (const cartao of cartoesDe(pagina).filter(item => /R\$/.test(item))) {
+    assert.match(cartao, /preço conferido em \d{2}\/\d{2} às \d{2}:\d{2}/);
+  }
+  const home = html('index.html');
+  if (home.includes('id="home-ofertas-title"')) assert.ok(home.indexOf('id="home-ofertas-title"') < home.indexOf('id="grupos"'));
 });
 
-test('produção: destaques de abertura são só o Echo Spot e o Echo Dot', t => {
+test('produção: destaques e carrossel seguem a curadoria, na ordem, sem itens fora dela', t => {
   if (!exige(t, 'producao')) return;
-  const doDia = html('ofertas/index.html').split('Ofertas do dia')[1].split('<h2')[0];
-  assert.deepEqual([...doDia.matchAll(/data-oferta-id="([^"]+)"/g)].map(item => item[1]), ['amazon-B0C2S3VVLW', 'amazon-B09B8VGCR8']);
-  const carrossel = html('index.html').split('id="home-ofertas-title"')[1].split('id="grupos"')[0];
-  assert.deepEqual([...carrossel.matchAll(/data-oferta-id="([^"]+)"/g)].map(item => item[1]), ['amazon-B0C2S3VVLW', 'amazon-B09B8VGCR8']);
+  const curadoriaProducao = JSON.parse(readFileSync(new URL('../src/data/curadoria.json', import.meta.url), 'utf8'));
+  const ordem = curadoriaProducao.destaques_do_dia;
+  const segueOrdem = ids => {
+    const posicoes = ids.map(id => ordem.indexOf(id));
+    assert.ok(posicoes.every(posicao => posicao >= 0), `destaque fora da curadoria: ${ids}`);
+    assert.deepEqual(posicoes, [...posicoes].sort((x, y) => x - y), 'destaques fora da ordem da curadoria');
+  };
+  const pagina = html('ofertas/index.html');
+  if (pagina.includes('Ofertas do dia')) {
+    const ids = idsDe(pagina.split('Ofertas do dia')[1].split('<h2')[0]);
+    assert.ok(ids.length <= 8);
+    segueOrdem(ids);
+  }
+  const home = html('index.html');
+  if (home.includes('id="home-ofertas-title"')) {
+    const ids = idsDe(home.split('id="home-ofertas-title"')[1].split('id="grupos"')[0]);
+    assert.ok(ids.length >= 1 && ids.length <= 6);
+    segueOrdem(ids);
+  }
 });
 
-test('fixtures: preço de outras lojas, ordem dos destaques e convite por tema', t => {
+test('fixtures: 8 destaques na ordem da curadoria, Amazon e convite por tema', t => {
   if (!exige(t, 'fixtures')) return;
   const pagina = html('ofertas/index.html');
+  const curadoriaTeste = JSON.parse(readFileSync(new URL('./fixtures/curadoria.json', import.meta.url), 'utf8'));
+  assert.equal(curadoriaTeste.destaques_do_dia.length, 8);
+  assert.deepEqual(idsDe(pagina.split('Ofertas do dia')[1].split('<h2')[0]), curadoriaTeste.destaques_do_dia);
+  assert.deepEqual(idsDe(html('index.html').split('id="home-ofertas-title"')[1].split('id="grupos"')[0]),
+    curadoriaTeste.destaques_do_dia.slice(0, 6));
+  assert.ok(cartoesDe(pagina).some(item => item.includes('data-oferta-id="amazon-')));
+  assert.match(pagina, /Como participante do Programa de Associados da Amazon/);
   assert.match(pagina, /preço conferido em \d{2}\/\d{2} às \d{2}:\d{2}/);
-  const doDia = pagina.split('Ofertas do dia')[1].split('<h2')[0];
-  assert.deepEqual([...doDia.matchAll(/data-oferta-id="([^"]+)"/g)].map(item => item[1]),
-    ['amazon-B0C2S3VVLW', 'amazon-B09B8VGCR8', 'mercado-livre-teste-casa-1']);
+  assert.match(pagina, /data-offer-id="amazon-B09B8VGCR8"/);
+  assert.match(html('ofertas/tecnologia/index.html'), /Echo Dot com Alexa/);
   assert.match(pagina, /Receba ofertas de tecnologia no WhatsApp/);
 });
 

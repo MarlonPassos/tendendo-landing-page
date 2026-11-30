@@ -5,13 +5,25 @@ import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
 const INTERVALO_MS = 4500;
 const PAUSA_APOS_TOQUE_MS = 8000;
 
-/** Rola o trilho até o cartão `indice` (com volta ao início). O trilho é `position: relative`. */
-function rolarPara(container: HTMLElement | null, indice: number) {
-  if (!container) return;
-  const lista = Array.from(container.children) as HTMLElement[];
-  const alvo = lista[(indice + lista.length) % lista.length];
-  if (!alvo) return;
-  container.scrollTo({ left: alvo.offsetLeft - parseFloat(getComputedStyle(container).paddingLeft), behavior: 'smooth' });
+/**
+ * Posições em que o trilho pode parar: o início de cada cartão, limitado ao fim da rolagem.
+ * Com vários cartões visíveis ao mesmo tempo, os últimos caem na mesma parada e viram uma só.
+ * O trilho é `position: relative`, então offsetLeft já é relativo a ele.
+ */
+function calcularParadas(container: HTMLElement) {
+  const maximo = container.scrollWidth - container.clientWidth;
+  const recuo = parseFloat(getComputedStyle(container).paddingLeft);
+  const paradas: number[] = [];
+  for (const cartao of Array.from(container.children) as HTMLElement[]) {
+    const posicao = Math.max(0, Math.min(maximo, cartao.offsetLeft - recuo));
+    if (!paradas.length || posicao - paradas[paradas.length - 1] > 2) paradas.push(posicao);
+  }
+  return paradas.length ? paradas : [0];
+}
+
+function paradaMaisProxima(paradas: number[], posicao: number) {
+  return paradas.reduce((melhor, parada, indice) =>
+    Math.abs(parada - posicao) < Math.abs(paradas[melhor] - posicao) ? indice : melhor, 0);
 }
 
 /**
@@ -20,15 +32,23 @@ function rolarPara(container: HTMLElement | null, indice: number) {
  */
 export function OfertasCarrossel({ children, rotulo }: { children: ReactNode; rotulo: string }) {
   const trilho = useRef<HTMLUListElement>(null);
-  const total = Children.count(children);
+  const [paradas, setParadas] = useState<number[]>(() => Array.from({ length: Children.count(children) }, (_, i) => i));
   const [ativo, setAtivo] = useState(0);
+  const paradasRef = useRef<number[]>([0]);
   const ativoRef = useRef(0);
   const pausadoAte = useRef(0);
   const visivel = useRef(false);
 
+  function rolarPara(indice: number) {
+    const container = trilho.current;
+    const lista = paradasRef.current;
+    if (!container) return;
+    container.scrollTo({ left: lista[(indice + lista.length) % lista.length], behavior: 'smooth' });
+  }
+
   function irPara(indice: number) {
     pausadoAte.current = Date.now() + PAUSA_APOS_TOQUE_MS;
-    rolarPara(trilho.current, indice);
+    rolarPara(indice);
   }
 
   useEffect(() => {
@@ -36,23 +56,21 @@ export function OfertasCarrossel({ children, rotulo }: { children: ReactNode; ro
     if (!container) return;
 
     let quadro = 0;
-    function atualizarAtivo() {
+    function atualizar() {
       quadro = 0;
-      const lista = Array.from(container!.children) as HTMLElement[];
-      const inicio = container!.scrollLeft + parseFloat(getComputedStyle(container!).paddingLeft);
-      let melhor = 0;
-      lista.forEach((cartao, indice) => {
-        if (Math.abs(cartao.offsetLeft - inicio) < Math.abs(lista[melhor].offsetLeft - inicio)) melhor = indice;
-      });
-      // No fim do trilho, o último cartão pode não alinhar à esquerda.
-      if (container!.scrollLeft + container!.clientWidth >= container!.scrollWidth - 4) melhor = lista.length - 1;
-      ativoRef.current = melhor;
-      setAtivo(melhor);
+      const lista = calcularParadas(container!);
+      paradasRef.current = lista;
+      const indice = paradaMaisProxima(lista, container!.scrollLeft);
+      ativoRef.current = indice;
+      setParadas(atuais => (atuais.length === lista.length && atuais.every((valor, i) => valor === lista[i]) ? atuais : lista));
+      setAtivo(indice);
     }
-    function aoRolar() { if (!quadro) quadro = requestAnimationFrame(atualizarAtivo); }
+    function agendar() { if (!quadro) quadro = requestAnimationFrame(atualizar); }
     function pausar() { pausadoAte.current = Date.now() + PAUSA_APOS_TOQUE_MS; }
 
-    container.addEventListener('scroll', aoRolar, { passive: true });
+    atualizar();
+    container.addEventListener('scroll', agendar, { passive: true });
+    window.addEventListener('resize', agendar);
     container.addEventListener('pointerdown', pausar);
     container.addEventListener('focusin', pausar);
     container.addEventListener('mouseenter', pausar);
@@ -63,12 +81,14 @@ export function OfertasCarrossel({ children, rotulo }: { children: ReactNode; ro
     const semMovimento = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const timer = semMovimento ? undefined : window.setInterval(() => {
       if (!visivel.current || document.hidden || Date.now() < pausadoAte.current) return;
-      const noFim = container.scrollLeft + container.clientWidth >= container.scrollWidth - 4;
-      rolarPara(container, noFim ? 0 : ativoRef.current + 1);
+      const lista = paradasRef.current;
+      if (lista.length < 2) return;
+      container.scrollTo({ left: lista[(ativoRef.current + 1) % lista.length], behavior: 'smooth' });
     }, INTERVALO_MS);
 
     return () => {
-      container.removeEventListener('scroll', aoRolar);
+      container.removeEventListener('scroll', agendar);
+      window.removeEventListener('resize', agendar);
       container.removeEventListener('pointerdown', pausar);
       container.removeEventListener('focusin', pausar);
       container.removeEventListener('mouseenter', pausar);
@@ -78,20 +98,21 @@ export function OfertasCarrossel({ children, rotulo }: { children: ReactNode; ro
     };
   }, []);
 
+  const total = paradas.length;
   return (
     <div className="carrossel" role="region" aria-roledescription="carrossel" aria-label={rotulo}>
       <ul className="oferta-grid oferta-carrossel" ref={trilho}>{children}</ul>
       {total > 1 && (
         <div className="carrossel-controles">
-          <button type="button" className="carrossel-seta" aria-label="Oferta anterior" onClick={() => irPara(ativo - 1)}>‹</button>
+          <button type="button" className="carrossel-seta" aria-label="Ofertas anteriores" onClick={() => irPara(ativo - 1)}>‹</button>
           <div className="carrossel-pontos">
-            {Array.from({ length: total }, (_, indice) => (
-              <button key={indice} type="button" aria-label={`Ir para a oferta ${indice + 1} de ${total}`}
+            {paradas.map((_, indice) => (
+              <button key={indice} type="button" aria-label={`Ir para a posição ${indice + 1} de ${total}`}
                 aria-current={indice === ativo ? 'true' : undefined}
                 className={indice === ativo ? 'ativo' : undefined} onClick={() => irPara(indice)} />
             ))}
           </div>
-          <button type="button" className="carrossel-seta" aria-label="Próxima oferta" onClick={() => irPara(ativo + 1)}>›</button>
+          <button type="button" className="carrossel-seta" aria-label="Próximas ofertas" onClick={() => irPara(ativo + 1)}>›</button>
         </div>
       )}
     </div>
