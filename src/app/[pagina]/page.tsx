@@ -4,14 +4,16 @@ import { notFound } from 'next/navigation';
 import { affiliate, amazonDisclosure, legalLinks, metaPixelId, pricing, site, whatsappPrivacy } from '../../data/site';
 
 // Atualize esta data sempre que alterar o texto das páginas legais.
-const updatedAt = '26 de novembro de 2026';
+const updatedAt = '30 de novembro de 2026';
 
+// TODO (administrador): informar o nome do responsável pelo site na seção "Quem somos" da política de privacidade. Hoje só há o e-mail de contato.
 const pages = {
   'politica-de-privacidade': [
     ['Quem somos', 'O Tendendo (tendendo.com) divulga ofertas e novidades de marketplaces e não possui loja, cadastro ou conta de usuário. Para qualquer assunto sobre privacidade, fale com o responsável pelo Tendendo pelo e-mail de contato desta página.'],
     ['Quais dados tratamos e para quê', 'Navegação: a página lê a origem, o meio e a campanha da URL, quando reconhecidos, e registra visualizações e cliques, incluindo o grupo escolhido, para medir se os anúncios funcionam. Esses dados só são enviados à Meta se você aceitar. Preferência: a sua escolha no aviso de cookies fica salva no seu navegador até você limpá-la. E-mail: se você nos escrever, usamos seu endereço e sua mensagem apenas para responder. O site não possui cadastro, conta ou banco de dados próprio de visitantes. Um clique no convite não confirma a entrada no grupo.'],
     ['Medição com a Meta', 'Quando a medição com a Meta está disponível, ela só é ativada após a sua autorização, pedida em um aviso na primeira visita e disponível nas Preferências de privacidade da página inicial. Com o seu consentimento, o serviço da Meta pode processar cookies (como _fbp e _fbc), seu endereço IP, a URL visitada e informações do navegador, de acordo com as políticas da Meta. Sua escolha pode ser alterada a qualquer momento na página inicial.'],
     ['Compartilhamento e transferência', 'Os dados enviados à Meta, após o seu consentimento, podem ser processados em outros países, conforme as políticas da Meta. A hospedagem do site pode registrar o endereço IP por motivos técnicos e de segurança.'],
+    ['Publicação de conteúdo no Pinterest', 'O Tendendo mantém um perfil no Pinterest (@tendendooficial). Para agendar e publicar pins nesse perfil, usamos uma ferramenta própria, que se conecta à API oficial do Pinterest somente com a autorização do titular da conta. A ferramenta cria pins (imagem, título, descrição e link) apenas no nosso perfil, e cada pin é revisado e aprovado por uma pessoa antes de ser publicado. A ferramenta não acessa contas de terceiros, não coleta nem armazena dados pessoais de usuários do Pinterest, não segue, salva nem comenta conteúdo de outras pessoas e não compartilha informações obtidas pela API com terceiros. O Pinterest é um serviço independente, com política de privacidade própria.'],
     ['WhatsApp e marketplaces', whatsappPrivacy + ' O WhatsApp e os marketplaces têm suas próprias políticas de privacidade.'],
     ['Seus direitos', 'Você pode pedir acesso, correção ou exclusão dos seus dados, ou revogar o seu consentimento, escrevendo para o e-mail de contato desta página. Responderemos em até 15 dias. Os dados tratados pela Meta também podem ser gerenciados nas configurações da sua conta Meta e nas Preferências de privacidade da página inicial.'],
     ['Contato', 'Ao entrar em contato por e-mail, você compartilha seu endereço e o conteúdo da mensagem para que possamos responder.'],

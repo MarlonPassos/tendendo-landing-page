@@ -56,11 +56,11 @@ function FacebookLink({ children, iconOnly }: { children: ReactNode; iconOnly?: 
   );
 }
 
-function InstagramLink({ children, iconOnly }: { children: ReactNode; iconOnly?: boolean }) {
+function PinterestLink({ children, iconOnly }: { children: ReactNode; iconOnly?: boolean }) {
   return (
-    <a href={site.instagram} target="_blank" rel="noopener noreferrer"
+    <a href={site.pinterest} target="_blank" rel="noopener noreferrer"
       className={iconOnly ? 'footer-social' : undefined}
-      aria-label={iconOnly ? 'Tendendo no Instagram (abre em nova aba)' : undefined}>
+      aria-label={iconOnly ? 'Tendendo no Pinterest (abre em nova aba)' : undefined}>
       {children}
       {!iconOnly && <span className="sr-only"> (abre em nova aba)</span>}
     </a>
@@ -82,13 +82,12 @@ export function Footer() {
                   <path d="M14 22v-9h3l.5-3H14V8c0-1 .3-2 2-2h2V3.3C17.5 3.1 16.5 3 15.4 3 12.6 3 11 4.7 11 7.7V10H8v3h3v9z" />
                 </svg>
               </FacebookLink>
-              <InstagramLink iconOnly>
+              <PinterestLink iconOnly>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="3" y="3" width="18" height="18" rx="5" />
-                  <circle cx="12" cy="12" r="4" />
-                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M10.5 20.5 12 13.5m0 0c-1.5-.2-2.5-1.3-2.5-2.8 0-1.8 1.3-3.2 3-3.2 1.6 0 2.7 1.1 2.7 2.6 0 1.8-1 3.1-2.3 3.1-.7 0-1.2-.5-1.2-1" />
                 </svg>
-              </InstagramLink>
+              </PinterestLink>
             </div>
           </div>
           <FooterNav className="footer-explore" title="Explore" links={exploreLinks} />
@@ -102,7 +101,7 @@ export function Footer() {
                 </a>
               </li>
               <li><FacebookLink>Tendendo no Facebook</FacebookLink></li>
-              <li><InstagramLink>Tendendo no Instagram</InstagramLink></li>
+              <li><PinterestLink>Tendendo no Pinterest</PinterestLink></li>
             </ul>
           </div>
         </div>
