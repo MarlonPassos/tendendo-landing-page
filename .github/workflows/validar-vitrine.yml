@@ -1,0 +1,39 @@
+# Modelo do check "validar-vitrine" para o repositório da landing (MarlonPassos/tendendo-landing-page).
+# Vai em .github/workflows/validar-vitrine.yml, junto com uma cópia de site_curadoria.py em scripts/site_curadoria.py.
+# O job roda em TODO PR (para poder ser exigido na proteção da main), mas só valida de verdade os PRs da vitrine (branch vitrine/...).
+name: validar-vitrine
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validar-vitrine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Só os dois arquivos da vitrine mudaram
+        if: startsWith(github.head_ref, 'vitrine/')
+        run: |
+          extras=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -v -E '^src/data/(ofertas|curadoria)\.json$' || true)
+          if [ -n "$extras" ]; then
+            echo "PR da vitrine mexeu em arquivos fora do permitido:"; echo "$extras"; exit 1
+          fi
+
+      - name: Validar ofertas e curadoria
+        if: startsWith(github.head_ref, 'vitrine/')
+        run: |
+          git show "origin/${{ github.base_ref }}:src/data/ofertas.json" > "$RUNNER_TEMP/ofertas-anterior.json"
+          python3 scripts/site_curadoria.py validar \
+            --ofertas src/data/ofertas.json --curadoria src/data/curadoria.json \
+            --anterior "$RUNNER_TEMP/ofertas-anterior.json"
+
+      - name: PR que não é da vitrine
+        if: ${{ !startsWith(github.head_ref, 'vitrine/') }}
+        run: echo "Sem validação de vitrine neste PR."
