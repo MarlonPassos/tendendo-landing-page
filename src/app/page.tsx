@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import { LandingInteractions } from '../components/LandingInteractions';
 import { Header } from '../components/Shell';
 import { Icon } from '../components/Icon';
+import { OfertaCard } from '../components/OfertaCard';
+import { OfertasCarrossel } from '../components/OfertasCarrossel';
+import { carregarVitrine } from '../data/ofertas';
 import { groups, type Group } from '../data/groups';
 import { affiliate, pricing, whatsappPrivacy } from '../data/site';
 
@@ -15,10 +18,9 @@ function Hero({ radar }: { radar?: Group }) {
           <p className="hero-badge"><span className="live-dot" aria-hidden="true" />100% grátis · Direto no WhatsApp</p>
           <h1 id="hero-title">Ofertas e achadinhos direto no seu WhatsApp. <em>Grátis!</em></h1>
           <p>Descubra tendências, novidades, cupons e oportunidades de lojas como Amazon, Shopee e Mercado Livre.</p>
-          <p>Escolha os assuntos que mais combinam com você e participe gratuitamente dos nossos grupos de ofertas.</p>
           <div className="actions">
             <a className="button whatsapp cta-pulse" href="#grupos" data-analytics="hero_cta_click"><Icon name="whatsapp" />Explorar grupos grátis</a>
-            <a className="button secondary" href="#sobre">Conhecer o Tendendo</a>
+            <a className="button secondary hero-sobre" href="#sobre">Conhecer o Tendendo</a>
           </div>
           {radar && (
             <a className="direct-link" href={radar.inviteUrl} target="_blank" rel="noopener noreferrer" data-analytics="hero_radar_click">
@@ -39,6 +41,29 @@ function Hero({ radar }: { radar?: Group }) {
             alt="" width="304" height="360" fetchPriority="high" />
         </div>
       </div>
+    </section>
+  );
+}
+
+const MAX_CARROSSEL = 6;
+
+/** "Ofertas do dia" na home: some sozinho quando não há ofertas conferidas. */
+function OfertasDoDia() {
+  const vitrine = carregarVitrine();
+  const ofertas = vitrine.destaques;
+  if (ofertas.length === 0) return null;
+  return (
+    <section className="wrap section home-ofertas" aria-labelledby="home-ofertas-title">
+      <div className="oferta-cabecalho">
+        <div>
+          <p className="eyebrow">Ofertas do dia</p>
+          <h2 id="home-ofertas-title">Achados conferidos recentemente</h2>
+        </div>
+        <a href="/ofertas/">Ver todas as ofertas <span aria-hidden="true">→</span></a>
+      </div>
+      <OfertasCarrossel rotulo="Ofertas do dia">
+        {ofertas.slice(0, MAX_CARROSSEL).map(oferta => <OfertaCard key={oferta.id} oferta={oferta} agora={vitrine.agora} />)}
+      </OfertasCarrossel>
     </section>
   );
 }
@@ -67,10 +92,11 @@ export default function Home() {
       <Header home />
       <main id="conteudo">
         <Hero radar={enabledGroups[0]} />
+        <OfertasDoDia />
         <section className="wrap section" id="grupos" tabIndex={-1} aria-labelledby="groups-title">
           <p className="eyebrow">Grupos no WhatsApp</p>
           <h2 id="groups-title">Escolha os assuntos que mais combinam com você</h2>
-          <p className="intro">Grupos gratuitos. Escolha seus assuntos favoritos e saia quando quiser.</p>
+          <p className="intro">Quer receber ofertas como essas todo dia? Os grupos são gratuitos: escolha seus assuntos favoritos e saia quando quiser.</p>
           {enabledGroups.length ? (
             <>
               <ul className="group-grid" data-dock-after>{enabledGroups.map(group => <GroupCard group={group} key={group.id} />)}</ul>

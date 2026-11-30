@@ -17,6 +17,7 @@ export function Header({ home = false }: { home?: boolean }) {
         <a href="/" className="brand"><Logo /></a>
         <nav aria-label="Navegação principal">
           <a href={`${prefix}#grupos`}>Grupos</a>
+          <a href="/ofertas/">Ofertas</a>
           <a href={`${prefix}#sobre`}>Sobre</a>
         </nav>
         <a href={`${prefix}#grupos`} className="button header-cta">Explorar grupos</a>
@@ -27,6 +28,7 @@ export function Header({ home = false }: { home?: boolean }) {
 
 const exploreLinks = [
   ['/#grupos', 'Grupos de ofertas'],
+  ['/ofertas/', 'Ofertas'],
   ['/#sobre', 'Sobre o Tendendo'],
 ] as const;
 

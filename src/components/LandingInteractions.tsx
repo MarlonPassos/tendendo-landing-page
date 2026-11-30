@@ -12,7 +12,13 @@ function readPreference() {
   catch { return null; }
 }
 
-export function LandingInteractions({ hasGroups }: { hasGroups: boolean }) {
+export function LandingInteractions({ hasGroups, dockHref = '#grupos', showPreferences = true }: {
+  hasGroups: boolean;
+  /** Destino do botão fixo; fora da home use '/#grupos'. */
+  dockHref?: string;
+  /** A seção de preferências fica só na home; o aviso de cookies aparece em todas as páginas. */
+  showPreferences?: boolean;
+}) {
   const dock = useRef<HTMLDivElement>(null);
   const pageViewed = useRef(false);
   const metaPageViewed = useRef(false);
@@ -33,13 +39,13 @@ export function LandingInteractions({ hasGroups }: { hasGroups: boolean }) {
       selected.scrollIntoView({ behavior: 'instant', block: 'start' });
     }
 
-    // O dock fica visível depois que a pessoa passa da grade de grupos e continua até o fim da página.
+    // Na home, o dock aparece depois que a pessoa passa da grade de grupos. Sem a grade (vitrine), fica sempre visível.
     const currentDock = dock.current;
     const groupList = document.querySelector('[data-dock-after]');
     let frame = 0;
     function updateDock() {
       frame = 0;
-      if (currentDock && groupList) currentDock.hidden = groupList.getBoundingClientRect().bottom > 0;
+      if (currentDock) currentDock.hidden = groupList ? groupList.getBoundingClientRect().bottom > 0 : false;
     }
     function scheduleDock() {
       if (!frame) frame = requestAnimationFrame(updateDock);
@@ -90,6 +96,8 @@ export function LandingInteractions({ hasGroups }: { hasGroups: boolean }) {
       const name = link?.dataset.groupName;
       const action = link?.dataset.analytics;
       if (id && name) publish({ name: 'group_click', group_id: id, group_name: name });
+      const offerId = link?.dataset.offerId;
+      if (offerId) publish({ name: 'offer_click', offer_id: offerId, store: link?.dataset.offerStore ?? '' });
       if (action === 'hero_cta_click' || action === 'final_cta_click' || action === 'dock_cta_click' || action === 'hero_radar_click') publish({ name: action });
     }
 
@@ -136,7 +144,7 @@ export function LandingInteractions({ hasGroups }: { hasGroups: boolean }) {
           </div>
         </div>
       )}
-      {metaPixelId && (
+      {metaPixelId && showPreferences && (
         <section className="wrap tracking-preferences" id="preferencias-de-privacidade" aria-labelledby="tracking-title">
           <h2 id="tracking-title">Preferências de privacidade</h2>
           <p>A medição de campanhas com a Meta é opcional. Você pode alterar sua escolha aqui a qualquer momento.</p>
@@ -153,8 +161,8 @@ export function LandingInteractions({ hasGroups }: { hasGroups: boolean }) {
       )}
       {hasGroups && (
         <div className="mobile-dock" ref={dock} hidden>
-          <a className="button whatsapp dock-button" href="#grupos" data-analytics="dock_cta_click" onClick={() => document.getElementById('grupos')?.focus({ preventScroll: true })}>
-            <Icon name="whatsapp" /><span>Ver grupos grátis</span><Icon name="arrowUp" />
+          <a className="button whatsapp dock-button" href={dockHref} data-analytics="dock_cta_click" onClick={() => document.getElementById('grupos')?.focus({ preventScroll: true })}>
+            <Icon name="whatsapp" /><span>Ver grupos grátis</span>{dockHref.startsWith('#') && <Icon name="arrowUp" />}
           </a>
         </div>
       )}

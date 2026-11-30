@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:vitrine": "OFERTAS_FIXTURES=1 OFERTAS_DATA_BUILD=2026-12-01T12:00:00-03:00 next build && node --test && OFERTAS_DATA_BUILD=2026-12-10T12:00:00-03:00 next build && node --test && OFERTAS_DATA_BUILD=2026-12-01T12:00:00-03:00 next build && node --test"
   },
   "type": "module",
   "devDependencies": {
