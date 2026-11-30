@@ -48,6 +48,29 @@ A camada DOM também é o ponto de integração para GA4. Qualquer adaptador fut
 
 Uma futura rota `/entrar/:slug` com resposta HTTP 302/307 e atualização de convites sem rebuild exigiria serviço próprio ou configuração consultada dinamicamente. A troca manual no arquivo mantém a operação estática.
 
+## Vitrine de ofertas
+
+As páginas `/ofertas/` e `/ofertas/<categoria>/` (`casa`, `tecnologia`, `esporte`) são geradas no build a partir de dois arquivos:
+
+- `src/data/ofertas.json`: lista de ofertas. Campos: `id` (`<loja>-<id externo>`), `loja` (`amazon`, `mercado-livre` ou `shopee`), `titulo`, `titulo_curto`, `categoria`, `imagem`, `link` (link de afiliado direto), `preco`, `preco_conferido_em`, `nota`, `avaliacoes`, `conferido_em` (ISO 8601 com fuso) e `destaque`. Os campos opcionais podem faltar ou ser `null`.
+- `src/data/curadoria.json`: `destaques_do_dia` (ids, na ordem em que aparecem), `excluir` (ids ocultados) e `colecoes` (reservado).
+
+Regras que a página cumpre:
+
+- O botão “Ver na loja” aponta direto para o link de afiliado, abre em nova aba e usa `rel="sponsored noopener noreferrer"`.
+- A frase de divulgação aparece no topo e perto de cada botão. Para a Amazon: “Como participante do Programa de Associados da Amazon, sou remunerado pelas compras qualificadas efetuadas.”
+- A Amazon nunca mostra preço nem desconto, só “Veja o preço atualizado na loja”. Nas outras lojas, o preço só aparece com `preco` e `preco_conferido_em` recente (até 3 dias), sempre com “preço conferido em DD/MM às HH:MM”.
+- Cada cartão mostra “Conferido em DD/MM às HH:MM”. Ofertas com `conferido_em` de mais de 3 dias, ou listadas em `excluir`, ficam de fora do build.
+- Nota e avaliações só aparecem quando vêm no dado.
+
+Os dados atuais são de teste (itens com “[TESTE]” e links `example.com`). Como a oferta some após 3 dias sem conferência, use `OFERTAS_DATA_BUILD` para fixar a data do build ao testar:
+
+```bash
+OFERTAS_DATA_BUILD=2026-12-01T12:00:00-03:00 npm run build && npm test
+```
+
+Sem essa variável, o build usa a data atual, e os testes de HTML são ignorados se não houver ofertas recentes.
+
 ## Cloudflare Pages pelo GitHub
 
 Importe `MarlonPassos/tendendo-landing-page` em **Workers & Pages → Pages → Import an existing Git repository** e configure o projeto com estes valores:
