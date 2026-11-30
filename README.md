@@ -75,6 +75,15 @@ npm run test:vitrine
 
 Os testes de HTML detectam a combinação do último build e ignoram os casos das outras.
 
+### Validador da vitrine (CI)
+
+O workflow `.github/workflows/validar-vitrine.yml` roda em todo PR para a `main`. Nos PRs da vitrine (branch `vitrine/...`, abertos pelo comando `site-curadoria` do lab) ele confere que **só** `src/data/ofertas.json` e
+`src/data/curadoria.json` mudaram e roda `scripts/site_curadoria.py validar`: link no domínio da loja (Amazon com `tag=tendendo-20`), Amazon sem preço, sem `[TESTE]` nem `example.com`, imagem `https`,
+conferência de no máximo 3 dias, sem duplicatas e sem queda brusca em relação à `main`. Nos demais PRs o job só passa (assim o check `validar-vitrine` pode ser obrigatório na proteção da `main`).
+Para rodar à mão: `python3 scripts/site_curadoria.py validar --ofertas src/data/ofertas.json --curadoria src/data/curadoria.json`.
+
+`scripts/site_curadoria.py` é uma cópia do comando mantido em `proxmox/openbot/site-curadoria/` (repositório do lab); atualize as duas juntas.
+
 ## Cloudflare Pages pelo GitHub
 
 Importe `MarlonPassos/tendendo-landing-page` em **Workers & Pages → Pages → Import an existing Git repository** e configure o projeto com estes valores:
