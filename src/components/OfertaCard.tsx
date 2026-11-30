@@ -28,7 +28,8 @@ export function OfertaCard({ oferta, agora, prioridade = false }: { oferta: Ofer
           <p className="oferta-preco">Veja o preço atualizado na loja.</p>
         ) : null}
         <p className="oferta-selo">{`Conferido em ${formatarConferido(oferta.conferido_em)}`}</p>
-        <a className="button primary" href={oferta.link} target="_blank" rel="sponsored noopener noreferrer">
+        <a className="button primary" href={oferta.link} target="_blank" rel="sponsored noopener noreferrer"
+          data-offer-id={oferta.id} data-offer-store={oferta.loja}>
           Ver na loja<span className="sr-only"> {titulo} ({nomesLoja[oferta.loja]}, abre em nova aba)</span>
         </a>
         <p className="oferta-aviso">{amazon ? amazonProgramDisclosure : affiliate}</p>

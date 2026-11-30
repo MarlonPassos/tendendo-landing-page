@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Header } from '../../components/Shell';
+import { GrupoWhatsapp } from '../../components/GrupoWhatsapp';
+import { LandingInteractions } from '../../components/LandingInteractions';
 import { OfertaCard } from '../../components/OfertaCard';
 import { carregarVitrine } from '../../data/ofertas';
 import { affiliate, amazonProgramDisclosure } from '../../data/site';
@@ -51,12 +53,14 @@ export default function Ofertas() {
                   <ul className="oferta-grid">
                     {ofertas.map(oferta => <OfertaCard key={oferta.id} oferta={oferta} agora={vitrine.agora} />)}
                   </ul>
+                  <GrupoWhatsapp categoria={slug} nome={nome} />
                 </section>
               );
             })}
           </>
         )}
       </main>
+      <LandingInteractions hasGroups dockHref="/#grupos" showPreferences={false} />
     </>
   );
 }

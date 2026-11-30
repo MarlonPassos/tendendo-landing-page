@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Header } from '../../../components/Shell';
+import { GrupoWhatsapp } from '../../../components/GrupoWhatsapp';
+import { LandingInteractions } from '../../../components/LandingInteractions';
 import { OfertaCard } from '../../../components/OfertaCard';
 import { carregarVitrine } from '../../../data/ofertas';
 import { affiliate, amazonProgramDisclosure } from '../../../data/site';
@@ -50,7 +52,9 @@ export default async function OfertasDaCategoria({ params }: Props) {
             {ofertas.map((oferta, indice) => <OfertaCard key={oferta.id} oferta={oferta} agora={vitrine.agora} prioridade={indice === 0} />)}
           </ul>
         )}
+        <GrupoWhatsapp categoria={slug as Categoria} nome={nome} />
       </main>
+      <LandingInteractions hasGroups dockHref="/#grupos" showPreferences={false} />
     </>
   );
 }

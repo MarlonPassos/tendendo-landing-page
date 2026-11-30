@@ -106,3 +106,21 @@ test('páginas de categoria e sitemap incluem as rotas novas', t => {
   assert.match(html('index.html'), /href="\/ofertas\/"/);
   assert.match(html('ofertas/tecnologia/index.html'), /Echo Dot/);
 });
+
+test('a vitrine convida para o grupo do mesmo tema e mede o clique na loja', t => {
+  if (!existsSync(out('ofertas/index.html'))) return t.skip('execute npm run build antes');
+  const pagina = html('ofertas/index.html');
+  if (!pagina.includes('data-oferta-id')) return t.skip('build sem ofertas recentes: fixe OFERTAS_DATA_BUILD');
+  assert.match(pagina, /Receba ofertas de tecnologia no WhatsApp/);
+  assert.match(pagina, /data-group-id="tecnologia"/);
+  assert.match(html('ofertas/esporte/index.html'), /data-group-id="esportes-e-fitness"/);
+  assert.match(pagina, /data-offer-id="amazon-B09B8VGCR8"/);
+});
+
+test('a home mostra as ofertas do dia antes dos grupos', t => {
+  if (!existsSync(out('index.html'))) return t.skip('execute npm run build antes');
+  const home = html('index.html');
+  if (!home.includes('data-oferta-id')) return t.skip('build sem ofertas recentes: fixe OFERTAS_DATA_BUILD');
+  assert.ok(home.indexOf('home-ofertas-title') < home.indexOf('id="grupos"'));
+  assert.match(home, /href="\/ofertas\/"/);
+});

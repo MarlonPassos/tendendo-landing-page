@@ -3,6 +3,7 @@ type Attribution = Partial<Record<'source' | 'medium' | 'campaign', string>>;
 export type AnalyticsEvent = (
   | { name: 'page_view' | 'hero_cta_click' | 'final_cta_click' | 'dock_cta_click' | 'hero_radar_click' }
   | { name: 'group_click'; group_id: string; group_name: string }
+  | { name: 'offer_click'; offer_id: string; store: string }
 ) & Attribution;
 
 const queryKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid'] as const;

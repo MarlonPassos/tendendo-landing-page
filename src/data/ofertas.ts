@@ -1,5 +1,6 @@
 import ofertasJson from './ofertas.json';
 import curadoriaJson from './curadoria.json';
+import { groups } from './groups';
 import {
   dataDoBuild, destaquesDoDia, ofertasDaCategoria, ofertasVisiveis,
   type Categoria, type Curadoria, type Oferta,
@@ -17,4 +18,11 @@ export function carregarVitrine() {
     porCategoria: (categoria: Categoria) => ofertasDaCategoria(visiveis, curadoria, categoria),
     total: visiveis.length,
   };
+}
+
+const grupoPorCategoria: Record<Categoria, string> = { casa: 'casa', tecnologia: 'tecnologia', esporte: 'esportes' };
+
+/** Grupo do WhatsApp que corresponde à categoria da vitrine, se estiver ativo. */
+export function grupoDaCategoria(categoria: Categoria) {
+  return groups.find(group => group.enabled && group.category === grupoPorCategoria[categoria]);
 }
