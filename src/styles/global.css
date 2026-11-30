@@ -198,6 +198,9 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .oferta-cabecalho h2 { margin-bottom: 0; }
 .oferta-cabecalho a { color: var(--amber); font-weight: 650; }
 .oferta-vazio { margin-top: 2rem; }
+.oferta-vazio h2 { margin-bottom: .5rem; }
+.oferta-grupos { display: grid; gap: .75rem; margin-top: 1.2rem; }
+.oferta-grupos .oferta-whats { margin-top: 0; }
 .oferta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .oferta-card { display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
 .oferta-foto { aspect-ratio: 4 / 3; background: #fff; }

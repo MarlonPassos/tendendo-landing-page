@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Header } from '../../components/Shell';
-import { GrupoWhatsapp } from '../../components/GrupoWhatsapp';
+import { GrupoWhatsapp, GruposWhatsapp } from '../../components/GrupoWhatsapp';
 import { LandingInteractions } from '../../components/LandingInteractions';
 import { OfertaCard } from '../../components/OfertaCard';
 import { carregarVitrine } from '../../data/ofertas';
@@ -22,13 +22,17 @@ export default function Ofertas() {
       <main id="conteudo" className="wrap section ofertas">
         <p className="eyebrow">Vitrine</p>
         <h1>Ofertas</h1>
-        <p className="intro">Seleção conferida recentemente. Os preços podem mudar na loja.</p>
+        {vitrine.total > 0 && <p className="intro">Seleção conferida recentemente. Os preços podem mudar na loja.</p>}
         <aside className="oferta-divulgacao" aria-label="Divulgação de afiliados">
           <p>{affiliate}</p>
-          <p>{amazonProgramDisclosure}</p>
+          {vitrine.temAmazon && <p>{amazonProgramDisclosure}</p>}
         </aside>
         {vitrine.total === 0 ? (
-          <p className="oferta-vazio">No momento não há ofertas conferidas. Volte em breve ou entre nos <a href="/#grupos">grupos do WhatsApp</a>.</p>
+          <section className="oferta-vazio" data-vitrine="vazia" aria-labelledby="vazio-title">
+            <h2 id="vazio-title">Estamos preparando as ofertas...</h2>
+            <p>Enquanto isso, receba as melhores ofertas direto no WhatsApp. Os grupos são gratuitos e você sai quando quiser.</p>
+            <GruposWhatsapp />
+          </section>
         ) : (
           <>
             {vitrine.destaques.length > 0 && (

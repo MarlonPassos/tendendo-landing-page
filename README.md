@@ -63,13 +63,15 @@ Regras que a página cumpre:
 - Cada cartão mostra “Conferido em DD/MM às HH:MM”. Ofertas com `conferido_em` de mais de 3 dias, ou listadas em `excluir`, ficam de fora do build.
 - Nota e avaliações só aparecem quando vêm no dado.
 
-Os dados atuais são de teste (itens com “[TESTE]” e links `example.com`). Como a oferta some após 3 dias sem conferência, use `OFERTAS_DATA_BUILD` para fixar a data do build ao testar:
+Em produção, `ofertas.json` começa vazio: a Amazon está desligada e os itens de teste não vão ao ar. Sem ofertas, a home esconde o carrossel e `/ofertas/` mostra “Estamos preparando as ofertas...” com os grupos do WhatsApp. A frase da Amazon só aparece no topo quando há oferta da Amazon na página.
+
+Os fixtures de teste ficam em `tests/fixtures/` (Echo Dot e Echo Spot da Amazon, sem preço, e itens “[TESTE]” com links `example.com`) e só entram no build com `OFERTAS_FIXTURES=1`. Como a oferta some após 3 dias sem conferência, `OFERTAS_DATA_BUILD` fixa a data do build. Para testar os dois modos (fixtures e produção vazia):
 
 ```bash
-OFERTAS_DATA_BUILD=2026-12-01T12:00:00-03:00 npm run build && npm test
+npm run test:vitrine
 ```
 
-Sem essa variável, o build usa a data atual, e os testes de HTML são ignorados se não houver ofertas recentes.
+Os testes de HTML detectam o modo do último build e ignoram os casos do outro modo.
 
 ## Cloudflare Pages pelo GitHub
 
