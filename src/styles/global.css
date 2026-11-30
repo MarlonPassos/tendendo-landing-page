@@ -216,7 +216,18 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .oferta-whats .button { flex: 0 0 auto; }
 #conteudo > .home-ofertas { padding-bottom: 0; }
 .home-ofertas .oferta-cabecalho a { white-space: nowrap; }
-.oferta-carrossel { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.oferta-carrossel { position: relative; display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding: .25rem .1rem .75rem; scrollbar-width: none; }
+.oferta-carrossel::-webkit-scrollbar { display: none; }
+.oferta-carrossel .oferta-card { flex: 0 0 calc((100% - 3rem) / 4); scroll-snap-align: start; transition: transform .25s, border-color .25s; }
+.oferta-carrossel .oferta-card:hover { transform: translateY(-4px); border-color: #a96b40; }
+.carrossel-controles { display: flex; align-items: center; justify-content: center; gap: .75rem; margin-top: .4rem; }
+.carrossel-pontos { display: flex; gap: .45rem; }
+.carrossel-pontos button { width: .6rem; height: .6rem; padding: 0; border: 0; border-radius: 99px; background: #4a4a52; cursor: pointer; transition: width .25s, background-color .25s; }
+.carrossel-pontos button.ativo { width: 1.6rem; background: var(--amber); }
+.carrossel-seta { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text); font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.carrossel-seta:hover { border-color: var(--amber); color: var(--amber); }
+.home-ofertas { position: relative; }
+.home-ofertas::before { content: ''; position: absolute; inset: 0 -50vw; z-index: -1; background: radial-gradient(ellipse at 50% 0%, #2a160c, transparent 60%); }
 .legal { max-width: 48rem; }
 .legal h1 { font-size: clamp(2rem,6vw,4rem); margin: 1.2rem 0; }
 .legal section { margin: 1.6rem 0; }
@@ -224,6 +235,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .review { color: #ffbd69; }
 .updated { font-size: .9rem; }
 @media (max-width: 900px) {
+  .oferta-carrossel .oferta-card { flex-basis: calc((100% - 1rem) / 2); }
   .oferta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .offer-preview { grid-template-columns: 1fr; }
   .hero-inner { min-height: auto; }
@@ -248,8 +260,14 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
   .oferta-grid { grid-template-columns: 1fr; }
   .hero-sobre { display: none; }
   .trust-chips { margin-top: .8rem; }
-  .oferta-carrossel { display: flex; gap: .85rem; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: -1.125rem; padding: 0 1.125rem .5rem; scrollbar-width: none; }
-  .oferta-carrossel .oferta-card { flex: 0 0 78%; scroll-snap-align: start; }
+  .oferta-carrossel { gap: .85rem; margin-inline: -1.125rem; padding: .25rem 1.125rem .75rem; scroll-padding-inline: 1.125rem; }
+  .oferta-carrossel .oferta-card { flex: 0 0 80%; }
+  .carrossel-seta { display: none; }
+  .carrossel-pontos button { width: .7rem; height: .7rem; }
+  .carrossel-pontos button.ativo { width: 1.8rem; }
+  .hero-copy > p:not(.hero-badge), .trust-chips { display: none; }
+  .hero-inner { padding-block: 1.4rem 1.2rem; }
+  #conteudo > .home-ofertas { padding-top: 1.6rem; }
   .oferta-whats .button { width: 100%; }
   html { scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
   body { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }

@@ -3,6 +3,7 @@ import { LandingInteractions } from '../components/LandingInteractions';
 import { Header } from '../components/Shell';
 import { Icon } from '../components/Icon';
 import { OfertaCard } from '../components/OfertaCard';
+import { OfertasCarrossel } from '../components/OfertasCarrossel';
 import { carregarVitrine } from '../data/ofertas';
 import { groups, type Group } from '../data/groups';
 import { affiliate, pricing, whatsappPrivacy } from '../data/site';
@@ -60,9 +61,9 @@ function OfertasDoDia() {
         </div>
         <a href="/ofertas/">Ver todas as ofertas <span aria-hidden="true">→</span></a>
       </div>
-      <ul className="oferta-grid oferta-carrossel">
+      <OfertasCarrossel rotulo="Ofertas do dia">
         {ofertas.slice(0, MAX_CARROSSEL).map(oferta => <OfertaCard key={oferta.id} oferta={oferta} agora={vitrine.agora} />)}
-      </ul>
+      </OfertasCarrossel>
     </section>
   );
 }
