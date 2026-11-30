@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "id": "amazon-B09B8VGCR8",
+    "loja": "amazon",
+    "titulo": "Echo Dot Smart speaker com Alexa",
+    "titulo_curto": "Echo Dot com Alexa",
+    "categoria": "tecnologia",
+    "imagem": "https://m.media-amazon.com/images/W/BW_MEDIAX_AVIF_MEASUREMENT_1306696-T4/images/I/61evEYmxBZL._AC_SX425_.jpg",
+    "link": "https://www.amazon.com.br/dp/B09B8VGCR8?th=1&linkCode=ll2&tag=tendendo-20&linkId=0565f0edd42ae4e0868baa2f26c8b749&ref_=as_li_ss_tl",
+    "preco": null,
+    "preco_conferido_em": null,
+    "nota": null,
+    "avaliacoes": null,
+    "conferido_em": "2026-11-30T18:00:00-03:00",
+    "destaque": true
+  },
+  {
+    "id": "amazon-B0C2S3VVLW",
+    "loja": "amazon",
+    "titulo": "Echo Spot com Alexa",
+    "titulo_curto": "Echo Spot com Alexa",
+    "categoria": "tecnologia",
+    "imagem": "https://m.media-amazon.com/images/W/BW_MEDIAX_AVIF_MEASUREMENT_1306696-T4/images/I/71Mieuz9+bL._AC_SX425_.jpg",
+    "link": "https://link.amazon/B0c7IXhwO",
+    "preco": null,
+    "preco_conferido_em": null,
+    "nota": null,
+    "avaliacoes": null,
+    "conferido_em": "2026-11-30T18:00:00-03:00",
+    "destaque": true
+  }
+]

@@ -46,7 +46,7 @@ export default async function OfertasDaCategoria({ params }: Props) {
           {ofertas.some(oferta => oferta.loja === 'amazon') && <p>{amazonProgramDisclosure}</p>}
         </aside>
         {ofertas.length === 0 ? (
-          <p className="oferta-vazio" data-vitrine="vazia">{`Estamos preparando as ofertas de ${nome.toLowerCase()}... Enquanto isso, receba as novidades no grupo do WhatsApp.`}</p>
+          <p className="oferta-vazio" data-vitrine="vazia">Estamos preparando as ofertas desta categoria. Enquanto isso, receba as novidades no grupo do WhatsApp.</p>
         ) : (
           <ul className="oferta-grid">
             {ofertas.map((oferta, indice) => <OfertaCard key={oferta.id} oferta={oferta} agora={vitrine.agora} prioridade={indice === 0} />)}

@@ -57,70 +57,94 @@ test('formata a conferência como DD/MM às HH:MM em horário de Brasília', () 
   assert.equal(formatarConferido('2026-12-01T15:05:00Z'), '01/12 às 12:05');
 });
 
-test('os dados de produção não têm Amazon (desligada) nem itens de teste', () => {
+test('os dados de produção não têm itens de teste e os links da Amazon são de afiliado direto', () => {
   const producao = JSON.parse(readFileSync(new URL('../src/data/ofertas.json', import.meta.url), 'utf8'));
   const curadoriaProducao = JSON.parse(readFileSync(new URL('../src/data/curadoria.json', import.meta.url), 'utf8'));
   for (const item of producao) {
-    assert.notEqual(item.loja, 'amazon', `${item.id}: Amazon está desligada`);
     assert.doesNotMatch(item.titulo, /\[TESTE\]/i, `${item.id}: item de teste em produção`);
     assert.doesNotMatch(item.link, /example\.com/, `${item.id}: link de teste em produção`);
+    assert.doesNotMatch(item.titulo, /geração/i, `${item.id}: não afirme geração sem fonte`);
+    if (item.loja === 'amazon') {
+      const url = new URL(item.link);
+      assert.ok(url.hostname === 'link.amazon' || (url.hostname === 'www.amazon.com.br' && url.searchParams.get('tag') === 'tendendo-20'),
+        `${item.id}: link da Amazon fora do padrão de afiliado`);
+      assert.equal(item.preco ?? null, null, `${item.id}: Amazon sem preço`);
+    }
   }
   const ids = new Set(producao.map(item => item.id));
   for (const id of curadoriaProducao.destaques_do_dia) assert.ok(ids.has(id), `destaque sem oferta: ${id}`);
 });
 
-// Os testes abaixo leem o site exportado em out/, em um de dois modos:
-// - produção (sem ofertas):  npm run build && npm test
-// - fixtures (tests/fixtures): OFERTAS_FIXTURES=1 OFERTAS_DATA_BUILD=2026-12-01T12:00:00-03:00 npm run build && npm test
-// `npm run test:vitrine` roda os dois.
+// Os testes abaixo leem o site exportado em out/. `npm run test:vitrine` gera e testa três combinações:
+// - fixtures:  dados de tests/fixtures (todas as categorias com ofertas, Amazon e outras lojas)
+// - produção:  dados reais de abertura (só tecnologia tem ofertas; casa e esporte vazias)
+// - vazia:     dados reais com a data depois da validade (tudo vazio)
 const out = path => new URL(`../out/${path}`, import.meta.url);
 const html = path => readFileSync(out(path), 'utf8');
+const categoriasSlug = ['casa', 'tecnologia', 'esporte'];
 function modo() {
   if (!existsSync(out('ofertas/index.html'))) return 'sem-build';
   const pagina = html('ofertas/index.html');
-  if (pagina.includes('data-oferta-id')) return 'com-ofertas';
+  if (pagina.includes('data-oferta-id="mercado-livre-teste')) return 'fixtures';
+  if (pagina.includes('data-oferta-id')) return 'producao';
   return pagina.includes('data-vitrine="vazia"') ? 'vazia' : 'desconhecido';
 }
-const comOfertas = t => {
+function exige(t, ...modos) {
   const atual = modo();
-  if (atual === 'com-ofertas') return true;
-  t.skip(`build no modo "${atual}": gere com OFERTAS_FIXTURES=1 e OFERTAS_DATA_BUILD`);
+  if (modos.includes(atual)) return true;
+  t.skip(`vale para ${modos.join('/')}, build atual: ${atual}`);
   return false;
-};
-const vazia = t => {
-  const atual = modo();
-  if (atual === 'vazia') return true;
-  t.skip(`build no modo "${atual}": gere sem OFERTAS_FIXTURES`);
-  return false;
-};
+}
 
 test('o build reconhece o modo da vitrine', () => {
   assert.notEqual(modo(), 'desconhecido');
 });
 
+test('cada categoria tem ofertas ou estado vazio com o grupo do tema, e /ofertas/ só lista as que têm ofertas', t => {
+  if (!exige(t, 'fixtures', 'producao', 'vazia')) return;
+  const vitrine = html('ofertas/index.html');
+  const grupo = { casa: 'casa-e-estilo', tecnologia: 'tecnologia', esporte: 'esportes-e-fitness' };
+  for (const slug of categoriasSlug) {
+    const pagina = html(`ofertas/${slug}/index.html`);
+    const temOfertas = pagina.includes('data-oferta-id');
+    assert.match(pagina, new RegExp(`data-group-id="${grupo[slug]}"`), `${slug}: sem o grupo do tema`);
+    if (temOfertas) {
+      assert.doesNotMatch(pagina, /data-vitrine="vazia"/);
+      assert.match(vitrine, new RegExp(`id="cat-${slug}"`), `/ofertas/ deveria listar ${slug}`);
+    } else {
+      assert.match(pagina, /Estamos preparando as ofertas desta categoria/);
+      assert.doesNotMatch(vitrine, new RegExp(`id="cat-${slug}"`), `/ofertas/ não deveria listar ${slug}`);
+    }
+  }
+});
+
+test('fora dos fixtures, o site não tem itens de teste', t => {
+  if (!exige(t, 'producao', 'vazia')) return;
+  for (const pagina of ['index.html', 'ofertas/index.html', ...categoriasSlug.map(slug => `ofertas/${slug}/index.html`)]) {
+    assert.doesNotMatch(html(pagina), /\[TESTE\]|example\.com/, pagina);
+  }
+});
+
 test('vitrine vazia: mensagem clara, grupos do WhatsApp e home sem carrossel', t => {
-  if (!vazia(t)) return;
+  if (!exige(t, 'vazia')) return;
   const pagina = html('ofertas/index.html');
   assert.match(pagina, /Estamos preparando as ofertas\.\.\./);
   assert.equal([...pagina.matchAll(/data-group-id="/g)].length, 5);
   assert.doesNotMatch(pagina, /Ofertas do dia|Ver na loja|Programa de Associados da Amazon/);
-  for (const rota of ['casa', 'tecnologia', 'esporte']) {
-    assert.match(html(`ofertas/${rota}/index.html`), /data-vitrine="vazia"/);
-  }
   const home = html('index.html');
   assert.doesNotMatch(home, /home-ofertas-title|data-oferta-id/);
   assert.match(home, /href="\/ofertas\/"/);
 });
 
-test('a vitrine exportada cumpre as regras de divulgação e links', t => {
-  if (!comOfertas(t)) return;
+test('a vitrine com ofertas cumpre as regras de divulgação e links', t => {
+  if (!exige(t, 'fixtures', 'producao')) return;
   const pagina = html('ofertas/index.html');
   assert.equal([...pagina.matchAll(/<h1[\s>]/g)].length, 1);
   assert.match(pagina, /Ofertas do dia/);
   assert.match(pagina, /rel="canonical" href="https:\/\/tendendo\.com\/ofertas\/"/);
   assert.match(pagina, /Como participante do Programa de Associados da Amazon, sou remunerado pelas compras qualificadas efetuadas\./);
   const botoes = [...pagina.matchAll(/<a\b[^>]*>Ver na loja/g)].map(item => item[0]);
-  assert.ok(botoes.length >= 5);
+  assert.ok(botoes.length >= 2);
   for (const botao of botoes) {
     assert.ok(botao.includes('rel="sponsored noopener noreferrer"'));
     assert.ok(botao.includes('target="_blank"'));
@@ -128,44 +152,42 @@ test('a vitrine exportada cumpre as regras de divulgação e links', t => {
   }
   assert.match(pagina, /Veja o preço atualizado na loja/);
   assert.match(pagina, /Conferido em \d{2}\/\d{2} às \d{2}:\d{2}/);
-  assert.match(pagina, /preço conferido em \d{2}\/\d{2} às \d{2}:\d{2}/);
   assert.match(pagina, /loading="lazy"/);
-});
-
-test('cartões da Amazon não têm preço e os destaques seguem a curadoria', t => {
-  if (!comOfertas(t)) return;
-  const pagina = html('ofertas/index.html');
-  const cartoes = pagina.split('<li class="oferta-card"').slice(1);
-  const amazon = cartoes.filter(item => item.includes('data-oferta-id="amazon-'));
+  const amazon = pagina.split('<li class="oferta-card"').slice(1).filter(item => item.includes('data-oferta-id="amazon-'));
   assert.ok(amazon.length > 0);
-  for (const cartao of amazon) assert.doesNotMatch(cartao, /R\$|%/);
-  const doDia = pagina.split('Ofertas do dia')[1].split('<h2')[0];
-  const ids = [...doDia.matchAll(/data-oferta-id="([^"]+)"/g)].map(item => item[1]);
-  assert.deepEqual(ids, ['amazon-B0C2S3VVLW', 'amazon-B09B8VGCR8', 'mercado-livre-teste-casa-1']);
+  for (const cartao of amazon) {
+    assert.doesNotMatch(cartao, /R\$|%/);
+    assert.match(cartao, /Programa de Associados da Amazon/);
+  }
+  assert.match(pagina, /data-offer-id="amazon-B09B8VGCR8"/);
+  assert.match(html('ofertas/tecnologia/index.html'), /Echo Dot com Alexa/);
+  assert.ok(html('index.html').indexOf('home-ofertas-title') < html('index.html').indexOf('id="grupos"'));
 });
 
-test('páginas de categoria e sitemap incluem as rotas novas', t => {
+test('produção: destaques de abertura são só o Echo Spot e o Echo Dot', t => {
+  if (!exige(t, 'producao')) return;
+  const doDia = html('ofertas/index.html').split('Ofertas do dia')[1].split('<h2')[0];
+  assert.deepEqual([...doDia.matchAll(/data-oferta-id="([^"]+)"/g)].map(item => item[1]), ['amazon-B0C2S3VVLW', 'amazon-B09B8VGCR8']);
+  const carrossel = html('index.html').split('id="home-ofertas-title"')[1].split('id="grupos"')[0];
+  assert.deepEqual([...carrossel.matchAll(/data-oferta-id="([^"]+)"/g)].map(item => item[1]), ['amazon-B0C2S3VVLW', 'amazon-B09B8VGCR8']);
+});
+
+test('fixtures: preço de outras lojas, ordem dos destaques e convite por tema', t => {
+  if (!exige(t, 'fixtures')) return;
+  const pagina = html('ofertas/index.html');
+  assert.match(pagina, /preço conferido em \d{2}\/\d{2} às \d{2}:\d{2}/);
+  const doDia = pagina.split('Ofertas do dia')[1].split('<h2')[0];
+  assert.deepEqual([...doDia.matchAll(/data-oferta-id="([^"]+)"/g)].map(item => item[1]),
+    ['amazon-B0C2S3VVLW', 'amazon-B09B8VGCR8', 'mercado-livre-teste-casa-1']);
+  assert.match(pagina, /Receba ofertas de tecnologia no WhatsApp/);
+});
+
+test('sitemap inclui as rotas novas', t => {
   if (!existsSync(out('sitemap.xml'))) return t.skip('execute npm run build antes');
   const mapa = html('sitemap.xml');
-  for (const rota of ['ofertas', 'ofertas/casa', 'ofertas/tecnologia', 'ofertas/esporte']) {
+  for (const rota of ['ofertas', ...categoriasSlug.map(slug => `ofertas/${slug}`)]) {
     assert.ok(mapa.includes(`/${rota}/`), `sitemap sem /${rota}/`);
     assert.ok(existsSync(out(`${rota}/index.html`)), `página ausente: /${rota}/`);
   }
   assert.match(html('index.html'), /href="\/ofertas\/"/);
-});
-
-test('a vitrine convida para o grupo do mesmo tema e mede o clique na loja', t => {
-  if (!comOfertas(t)) return;
-  const pagina = html('ofertas/index.html');
-  assert.match(pagina, /Receba ofertas de tecnologia no WhatsApp/);
-  assert.match(pagina, /data-group-id="tecnologia"/);
-  assert.match(html('ofertas/esporte/index.html'), /data-group-id="esportes-e-fitness"/);
-  assert.match(pagina, /data-offer-id="amazon-B09B8VGCR8"/);
-  assert.match(html('ofertas/tecnologia/index.html'), /Echo Dot com Alexa/);
-});
-
-test('a home mostra as ofertas do dia antes dos grupos', t => {
-  if (!comOfertas(t)) return;
-  const home = html('index.html');
-  assert.ok(home.indexOf('home-ofertas-title') < home.indexOf('id="grupos"'));
 });

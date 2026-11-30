@@ -63,15 +63,17 @@ Regras que a página cumpre:
 - Cada cartão mostra “Conferido em DD/MM às HH:MM”. Ofertas com `conferido_em` de mais de 3 dias, ou listadas em `excluir`, ficam de fora do build.
 - Nota e avaliações só aparecem quando vêm no dado.
 
-Em produção, `ofertas.json` começa vazio: a Amazon está desligada e os itens de teste não vão ao ar. Sem ofertas, a home esconde o carrossel e `/ofertas/` mostra “Estamos preparando as ofertas...” com os grupos do WhatsApp. A frase da Amazon só aparece no topo quando há oferta da Amazon na página.
+Os dados de abertura em produção são o Echo Dot e o Echo Spot (Amazon, sem preço, em tecnologia). Casa e esporte ainda não têm oferta: as páginas delas mostram “Estamos preparando as ofertas desta categoria” com o grupo do WhatsApp do tema, e `/ofertas/` lista só as categorias com ofertas. Sem nenhuma oferta, a home esconde o carrossel e `/ofertas/` mostra “Estamos preparando as ofertas...” com os grupos do WhatsApp. A frase da Amazon só aparece no topo quando há oferta da Amazon na página.
 
-Os fixtures de teste ficam em `tests/fixtures/` (Echo Dot e Echo Spot da Amazon, sem preço, e itens “[TESTE]” com links `example.com`) e só entram no build com `OFERTAS_FIXTURES=1`. Como a oferta some após 3 dias sem conferência, `OFERTAS_DATA_BUILD` fixa a data do build. Para testar os dois modos (fixtures e produção vazia):
+> **Validade:** os dados de abertura têm `conferido_em` de 30/11/2026 e saem do build depois de 03/12/2026 pela regra dos 3 dias. Se o site for publicado (ou reconstruído) depois dessa data sem a exportação da fase 2 rodar, a vitrine fica vazia até a exportação renovar os dados.
+
+Os fixtures de teste ficam em `tests/fixtures/` (Amazon e itens “[TESTE]” com links `example.com`) e só entram no build com `OFERTAS_FIXTURES=1`; nunca vão para produção. `OFERTAS_DATA_BUILD` fixa a data do build. Para testar as três combinações (fixtures, produção e tudo vazio):
 
 ```bash
 npm run test:vitrine
 ```
 
-Os testes de HTML detectam o modo do último build e ignoram os casos do outro modo.
+Os testes de HTML detectam a combinação do último build e ignoram os casos das outras.
 
 ## Cloudflare Pages pelo GitHub
 
