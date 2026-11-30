@@ -101,10 +101,36 @@ const medir = `(async () => {
   const alinhamento = trilho && primeiro
     ? Math.round(primeiro.getBoundingClientRect().left - (trilho.getBoundingClientRect().left + parseFloat(getComputedStyle(trilho).paddingLeft)))
     : null;
-  return { scrollWidth: d.scrollWidth, clientWidth: d.clientWidth, alinhamento, cartoes: document.querySelectorAll('.oferta-carrossel .oferta-card').length };
+  // Cartões: foto sempre 4:3 (a imagem não manda na altura), mesma altura no carrossel e na mesma linha da grade,
+  // e sem vazio grande entre "Conferido em" e o botão.
+  const defeitos = [];
+  const alturasFoto = new Set();
+  for (const lista of document.querySelectorAll('.oferta-grid')) {
+    const cartoes = [...lista.querySelectorAll(':scope > .oferta-card')];
+    const linhas = new Map();
+    for (const cartao of cartoes) {
+      const foto = cartao.querySelector('.oferta-foto').getBoundingClientRect();
+      const caixa = cartao.getBoundingClientRect();
+      if (Math.abs(foto.height - foto.width * 3 / 4) > 1.5) defeitos.push(cartao.dataset.ofertaId + ': foto ' + Math.round(foto.width) + 'x' + Math.round(foto.height) + ' fora de 4:3');
+      alturasFoto.add(Math.round(foto.height));
+      const vazio = cartao.querySelector('.button').getBoundingClientRect().top - cartao.querySelector('.oferta-selo').getBoundingClientRect().bottom;
+      if (vazio > 150) defeitos.push(cartao.dataset.ofertaId + ': vazio de ' + Math.round(vazio) + 'px antes do botão');
+      const chave = lista.classList.contains('oferta-carrossel') ? 'carrossel' : Math.round(caixa.top);
+      linhas.set(chave, [...(linhas.get(chave) ?? []), Math.round(caixa.height)]);
+    }
+    for (const [linha, alturas] of linhas) {
+      if (Math.max(...alturas) - Math.min(...alturas) > 1) defeitos.push('alturas diferentes (' + linha + '): ' + alturas.join(', '));
+    }
+  }
+  return {
+    scrollWidth: d.scrollWidth, clientWidth: d.clientWidth, alinhamento,
+    cartoes: document.querySelectorAll('.oferta-carrossel .oferta-card').length,
+    totalCartoes: document.querySelectorAll('.oferta-card').length,
+    alturasFoto: [...alturasFoto], defeitos,
+  };
 })()`;
 
-test('nenhuma página rola para o lado em 375, 768 e 1440 px', { timeout: 120000 }, async t => {
+test('nenhuma página rola para o lado e os cartões ficam alinhados em 375, 768 e 1440 px', { timeout: 120000 }, async t => {
   if (!existsSync(join(raiz, 'index.html'))) return t.skip('execute npm run build antes');
   if (!chrome) return t.skip('Chrome não encontrado: defina CHROME_PATH');
   const servidor = await servir();
@@ -116,6 +142,10 @@ test('nenhuma página rola para o lado em 375, 768 e 1440 px', { timeout: 120000
       await navegador.sessao('Emulation.setDeviceMetricsOverride', { width: largura, height: 900, deviceScaleFactor: 1, mobile: largura < 768 });
       for (const pagina of paginas) {
         await navegador.carregar(base + pagina);
+        await navegador.avaliar(`(async () => {
+          document.querySelectorAll('img[loading=lazy]').forEach(img => { img.loading = 'eager'; });
+          await Promise.all([...document.images].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; setTimeout(r, 3000); })));
+        })()`);
         const resultado = await navegador.avaliar(medir);
         medidas.push({ largura, pagina, ...resultado });
       }
@@ -126,9 +156,11 @@ test('nenhuma página rola para o lado em 375, 768 e 1440 px', { timeout: 120000
     servidor.close();
   }
   t.diagnostic(medidas.map(m => `${m.largura}px ${m.pagina}: scrollWidth ${m.scrollWidth} x clientWidth ${m.clientWidth}`
-    + (m.cartoes ? `, carrossel ${m.cartoes} cartões, 1º cartão a ${m.alinhamento}px da borda` : '')).join('\n'));
+    + (m.cartoes ? `, carrossel ${m.cartoes} cartões, 1º cartão a ${m.alinhamento}px da borda` : '')
+    + (m.totalCartoes ? `, ${m.totalCartoes} cartões, foto ${m.alturasFoto.join('/')}px de altura` : '')).join('\n'));
   for (const m of medidas) {
     assert.ok(m.scrollWidth <= m.clientWidth, `${m.pagina} em ${m.largura}px rola para o lado: ${m.scrollWidth} > ${m.clientWidth}`);
     if (m.cartoes) assert.ok(Math.abs(m.alinhamento) <= 1, `${m.pagina} em ${m.largura}px: 1º cartão fora do alinhamento (${m.alinhamento}px)`);
+    assert.deepEqual(m.defeitos, [], `${m.pagina} em ${m.largura}px: cartões com defeito`);
   }
 });

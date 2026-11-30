@@ -205,12 +205,14 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .oferta-grupos .oferta-whats { margin-top: 0; }
 .oferta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .oferta-card { display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
-.oferta-foto { aspect-ratio: 4 / 3; background: #fff; }
-.oferta-foto img { width: 100%; height: 100%; object-fit: contain; }
+/* A foto tem sempre 4:3, seja a imagem retrato, quadrada ou paisagem: a imagem fica posicionada dentro da caixa
+   e nunca define a altura do cartão. */
+.oferta-foto { position: relative; flex: none; aspect-ratio: 4 / 3; overflow: hidden; background: #fff; }
+.oferta-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; }
 .oferta-corpo { display: flex; flex: 1; flex-direction: column; gap: .5rem; padding: 1rem; }
 .oferta-corpo .button { margin-top: auto; width: 100%; }
 .oferta-loja { color: #ffbd69; font-size: .75rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-.oferta-corpo h3 { font-size: 1.1rem; }
+.oferta-corpo h3 { font-size: 1.1rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .oferta-nota, .oferta-preco { font-size: .92rem; }
 .oferta-preco strong { color: #85e8a7; font-size: 1.25rem; }
 .oferta-selo { font-size: .8rem; color: #9a9aa3; }
