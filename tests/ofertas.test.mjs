@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  dataDoBuild, destaquesDoDia, formatarConferido, ofertasDaCategoria, ofertasVisiveis, precoExibivel,
+  dataDoBuild, destaquesDoDia, formatarConferido, limitesDaCuradoria, ofertasDaCategoria, ofertasVisiveis, precoExibivel,
 } from '../src/lib/ofertas.ts';
 
 const agora = new Date('2026-12-01T12:00:00-03:00');
@@ -21,6 +21,21 @@ test('esconde ofertas conferidas há mais de 3 dias', () => {
     oferta('invalido', { conferido_em: 'ontem' }),
   ];
   assert.deepEqual(ofertasVisiveis(lista, curadoria(), agora).map(item => item.id), ['novo', 'limite']);
+});
+
+test('os limites do LinkBoard valem, presos à faixa de segurança (idade 1 a 7 dias, destaques 1 a 12)', () => {
+  const dia = 24 * 60 * 60 * 1000;
+  assert.deepEqual(limitesDaCuradoria(curadoria()), { idadeMaxMs: 3 * dia, destaquesMax: 8 });
+  assert.deepEqual(limitesDaCuradoria(curadoria({ limites: { max_idade_dias: 5, destaques_max: 10 } })), { idadeMaxMs: 5 * dia, destaquesMax: 10 });
+  assert.deepEqual(limitesDaCuradoria(curadoria({ limites: { max_idade_dias: 90, destaques_max: 99 } })), { idadeMaxMs: 7 * dia, destaquesMax: 12 });
+  assert.deepEqual(limitesDaCuradoria(curadoria({ limites: { max_idade_dias: 'x', destaques_max: null } })), { idadeMaxMs: 3 * dia, destaquesMax: 8 });
+  const velho = oferta('velho', { conferido_em: '2026-11-26T12:00:00-03:00' }); // 5 dias
+  assert.deepEqual(ofertasVisiveis([velho], curadoria(), agora), []);
+  assert.deepEqual(ofertasVisiveis([velho], curadoria({ limites: { max_idade_dias: 7 } }), agora).map(item => item.id), ['velho']);
+  const muitas = Array.from({ length: 10 }, (_, n) => oferta(`o${n}`));
+  const ids = muitas.map(item => item.id);
+  assert.equal(destaquesDoDia(muitas, curadoria({ destaques_do_dia: ids })).length, 8);
+  assert.equal(destaquesDoDia(muitas, curadoria({ destaques_do_dia: ids, limites: { destaques_max: 10 } })).length, 10);
 });
 
 test('a data do build pode ser fixada por variável de ambiente', () => {

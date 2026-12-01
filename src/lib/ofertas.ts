@@ -23,6 +23,8 @@ export interface Curadoria {
   destaques_do_dia: string[];
   excluir: string[];
   colecoes: unknown[];
+  /** Limites da vitrine vindos do LinkBoard (canal Site); a faixa de segurança abaixo vale sempre. */
+  limites?: { max_idade_dias?: number; destaques_max?: number };
 }
 
 export const categorias: ReadonlyArray<{ slug: Categoria; nome: string }> = [
@@ -37,8 +39,25 @@ export const nomesLoja: Record<Loja, string> = {
   shopee: 'Shopee',
 };
 
-export const MAX_IDADE_MS = 3 * 24 * 60 * 60 * 1000;
+const DIA_MS = 24 * 60 * 60 * 1000;
+export const MAX_IDADE_MS = 3 * DIA_MS;
 export const MAX_DESTAQUES = 8;
+const FAIXA_IDADE_DIAS: [number, number] = [1, 7];
+const FAIXA_DESTAQUES: [number, number] = [1, 12];
+
+function dentroDaFaixa(valor: unknown, padrao: number, [minimo, maximo]: [number, number]): number {
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) return padrao;
+  return Math.min(Math.max(Math.trunc(valor), minimo), maximo);
+}
+
+/** Idade máxima e quantidade de destaques: valores do LinkBoard (em curadoria.limites) presos à faixa de segurança. */
+export function limitesDaCuradoria(curadoria: Curadoria): { idadeMaxMs: number; destaquesMax: number } {
+  const limites = curadoria.limites ?? {};
+  return {
+    idadeMaxMs: dentroDaFaixa(limites.max_idade_dias, MAX_IDADE_MS / DIA_MS, FAIXA_IDADE_DIAS) * DIA_MS,
+    destaquesMax: dentroDaFaixa(limites.destaques_max, MAX_DESTAQUES, FAIXA_DESTAQUES),
+  };
+}
 
 /** Data do build. `OFERTAS_DATA_BUILD` (ISO 8601) permite fixá-la em testes. */
 export function dataDoBuild(env: Record<string, string | undefined> = process.env): Date {
@@ -50,18 +69,19 @@ export function dataDoBuild(env: Record<string, string | undefined> = process.en
   return new Date();
 }
 
-function recente(iso: string | null | undefined, agora: Date): boolean {
+function recente(iso: string | null | undefined, agora: Date, idadeMaxMs: number = MAX_IDADE_MS): boolean {
   if (!iso) return false;
   const tempo = new Date(iso).getTime();
-  return !Number.isNaN(tempo) && agora.getTime() - tempo <= MAX_IDADE_MS;
+  return !Number.isNaN(tempo) && agora.getTime() - tempo <= idadeMaxMs;
 }
 
-/** Remove ofertas excluídas, de categoria desconhecida ou sem conferência nos últimos 3 dias. */
+/** Remove ofertas excluídas, de categoria desconhecida ou sem conferência dentro da idade máxima (3 dias por padrão). */
 export function ofertasVisiveis(ofertas: Oferta[], curadoria: Curadoria, agora: Date): Oferta[] {
   const excluidas = new Set(curadoria.excluir);
   const validas = new Set<string>(categorias.map(categoria => categoria.slug));
+  const { idadeMaxMs } = limitesDaCuradoria(curadoria);
   return ofertas.filter(oferta =>
-    !excluidas.has(oferta.id) && validas.has(oferta.categoria) && recente(oferta.conferido_em, agora));
+    !excluidas.has(oferta.id) && validas.has(oferta.categoria) && recente(oferta.conferido_em, agora, idadeMaxMs));
 }
 
 /** Destaques do dia, na ordem definida na curadoria, apenas entre as ofertas visíveis. */
@@ -76,7 +96,7 @@ export function destaquesDoDia(visiveis: Oferta[], curadoria: Curadoria): Oferta
       resultado.push(oferta);
     }
   }
-  return resultado.slice(0, MAX_DESTAQUES);
+  return resultado.slice(0, limitesDaCuradoria(curadoria).destaquesMax);
 }
 
 /** Dentro de uma categoria, destaques primeiro (na ordem da curadoria) e depois a ordem do arquivo. */
