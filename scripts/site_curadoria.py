@@ -313,9 +313,12 @@ def aplicar_proposta(candidatos, proposta):
                 selecionados.append(id_)
         lojas = [por_id[i]["loja"] for i in ids if i in por_id]
         if len(lojas) >= 5:
-            disponiveis = _contar(i["loja"] for i in candidatos[slug])
+            # itens que o curador excluiu não contam como alternativa de outra loja
+            excl = set((proposta.get("excluidas") or {}))
+            validos = [i for i in candidatos[slug] if i["id"] not in excl]
+            disponiveis = _contar(i["loja"] for i in validos)
             for loja, qtd in _contar(lojas).items():
-                if qtd > teto_da_loja(len(lojas), len(candidatos[slug]) - disponiveis[loja]):
+                if qtd > teto_da_loja(len(lojas), len(validos) - disponiveis.get(loja, 0)):
                     erros.append(f"{slug}: {loja} passa de {int(MAX_PCT_LOJA * 100)} % havendo itens de outras lojas")
     destaques = proposta.get("destaques") or []
     if len(destaques) > MAX_DESTAQUES or (selecionados and 0 < len(destaques) < min(MIN_DESTAQUES, len(selecionados))):
@@ -458,12 +461,27 @@ def descricao_pr(novas, antigas, agora):
             "se algo estiver errado, feche este PR e crie o arquivo `PARADO` na VM.")
 
 
+REPO_PADRAO = "MarlonPassos/tendendo-landing-page"
+VAULT_PADRAO = "/var/lib/openbot/.config/OpenBot/agent-api-keys/.vault"
+
+
+def token_do_vault():
+    """Token do GitHub cadastrado como chave de API (GITHUB_TOKEN_SITE) no Vault do OpenBot; o OpenBot grava cada chave num arquivo."""
+    caminho = os.path.join(os.environ.get("OPENBOT_VAULT") or VAULT_PADRAO, "GITHUB_TOKEN_SITE")
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
 def publicar(pasta, agora, out=print, ambiente=None):
     """Abre o PR com a saída validada e liga o auto-merge. Nunca mescla por conta própria."""
     amb = ambiente if ambiente is not None else ler_env(os.path.join(pasta.raiz, "github.env"))
-    token, repo = amb.get("GITHUB_TOKEN"), amb.get("GITHUB_REPO")
+    token = amb.get("GITHUB_TOKEN") or token_do_vault()
+    repo = amb.get("GITHUB_REPO") or os.environ.get("GITHUB_REPO") or REPO_PADRAO
     if not token or not repo or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
-        raise Erro("sem_credencial", "github.env precisa de GITHUB_TOKEN e GITHUB_REPO=dono/repositorio")
+        raise Erro("sem_credencial", "sem token do GitHub: cadastre GITHUB_TOKEN_SITE no Vault do OpenBot (ou GITHUB_TOKEN no github.env)")
     url = os.environ.get("SITE_GIT_URL") or f"https://github.com/{repo}.git"
     api = os.environ.get("GITHUB_API") or "https://api.github.com"
     ofertas_p, curad_p = (os.path.join(pasta.saida, n) for n in ("ofertas.json", "curadoria.json"))
@@ -524,6 +542,126 @@ def publicar(pasta, agora, out=print, ambiente=None):
     except Erro as e:
         motivo = e.detalhe
     out("OK|" + json.dumps({"mudou": True, "pr": pr.get("html_url"), "auto_merge": auto, "aviso": motivo}, ensure_ascii=False))
+    return STATUS_OK
+
+
+
+# ---------------------------------------------------------------- ajustes simples do site (auto-merge com limites)
+PREFIXO_AJUSTE = "ajuste/"
+AJUSTE_PERMITIDO = (r"src/data/site\.ts", r"src/styles/global\.css", r"src/app/.+\.tsx", r"src/components/.+\.tsx")
+AJUSTE_MAX_ARQUIVOS = 8
+AJUSTE_MAX_LINHAS = 200
+AJUSTE_PROIBIDO = re.compile(r"dangerouslySetInnerHTML|<script|\beval\s*\(|new Function|document\.cookie|\bfetch\s*\(|XMLHttpRequest|"
+                             r"process\.env|child_process|localStorage|sendBeacon|\bimport\s*\(|\brequire\s*\(")
+HOSTS_AJUSTE = {"tendendo.com", "www.tendendo.com", "wa.me", "chat.whatsapp.com", "www.w3.org"} | set().union(*HOSTS_LINK.values())
+
+
+def validar_ajuste(arquivos, linhas_adicionadas, total_linhas):
+    """Regras do ajuste que pode ser mesclado sozinho: só texto/estilo/componentes, sem código perigoso e sem links novos para outros sites."""
+    erros = []
+    fora = sorted(a for a in arquivos if not any(re.fullmatch(r, a) for r in AJUSTE_PERMITIDO))
+    if fora:
+        erros.append("arquivos fora do permitido: " + ", ".join(fora[:6]))
+    if not arquivos:
+        erros.append("o ajuste não muda nenhum arquivo")
+    if len(arquivos) > AJUSTE_MAX_ARQUIVOS:
+        erros.append(f"{len(arquivos)} arquivos (máximo {AJUSTE_MAX_ARQUIVOS})")
+    if total_linhas > AJUSTE_MAX_LINHAS:
+        erros.append(f"{total_linhas} linhas mudadas (máximo {AJUSTE_MAX_LINHAS})")
+    for linha in linhas_adicionadas:
+        if AJUSTE_PROIBIDO.search(linha):
+            erros.append(f"trecho proibido: {linha.strip()[:80]}")
+            break
+    for linha in linhas_adicionadas:
+        for host in re.findall(r"(?:https?:)?//([A-Za-z0-9.-]+)", linha):
+            if host.lower() not in HOSTS_AJUSTE:
+                erros.append(f"endereço não permitido: {host}")
+    return erros
+
+
+def ler_diff_git(clone, base, staged=False):
+    """Arquivos, linhas adicionadas e total de linhas mudadas em relação a `base` (sem rede)."""
+    def rodar(*a):
+        r = subprocess.run(["git", *a], cwd=clone, capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            raise Erro("git", (r.stderr or r.stdout).strip()[:300])
+        return r.stdout
+    extra = ["--cached"] if staged else []
+    arquivos = [l for l in rodar("diff", *extra, "--name-only", "--no-renames", base).splitlines() if l]
+    numstat = rodar("diff", *extra, "--numstat", "--no-renames", base).splitlines()
+    total = sum(int(l.split("\t")[0]) + int(l.split("\t")[1]) for l in numstat if l.split("\t")[0].isdigit() and l.split("\t")[1].isdigit())
+    if any(l.startswith("-\t-") for l in numstat):
+        raise Erro("binario", "ajuste não pode mexer em arquivo binário")
+    adicionadas = [l[1:] for l in rodar("diff", *extra, "-U0", "--no-renames", base).splitlines() if l.startswith("+") and not l.startswith("+++")]
+    return arquivos, adicionadas, total
+
+
+def ligar_auto_merge(api, token, pr):
+    try:
+        r = api_github(api, token, "POST", "/graphql", {
+            "query": "mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:SQUASH}){pullRequest{number}}}",
+            "variables": {"id": pr["node_id"]}})
+        return (not (r or {}).get("errors")), (None if not (r or {}).get("errors") else str((r or {})["errors"])[:200])
+    except Erro as e:
+        return False, e.detalhe
+
+
+def ajustar(pasta, agora, titulo, diff, out=print, ambiente=None):
+    """Aplica um diff (stdin) numa branch ajuste/..., valida o que mudou, abre o PR e liga o auto-merge. Nunca mescla por conta própria."""
+    titulo = (titulo or "").strip()
+    if not titulo or len(titulo) > 80 or "\n" in titulo:
+        raise Erro("titulo", "informe um título de uma linha, até 80 caracteres")
+    if not diff.strip() or len(diff) > 200_000:
+        raise Erro("diff", "envie o diff (git diff) no stdin, até 200 KB")
+    if re.search(r"^(old mode|new mode|GIT binary patch|rename (from|to)|copy (from|to)|new file mode 120000)", diff, re.M):
+        raise Erro("diff", "o diff tem mudança de permissão, link simbólico, renomeação ou binário; não é permitido")
+    amb = ambiente if ambiente is not None else ler_env(os.path.join(pasta.raiz, "github.env"))
+    token = amb.get("GITHUB_TOKEN") or token_do_vault()
+    repo = amb.get("GITHUB_REPO") or os.environ.get("GITHUB_REPO") or REPO_PADRAO
+    if not token or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+        raise Erro("sem_credencial", "sem token do GitHub: cadastre GITHUB_TOKEN_SITE no Vault do OpenBot")
+    url = os.environ.get("SITE_GIT_URL") or f"https://github.com/{repo}.git"
+    api = os.environ.get("GITHUB_API") or "https://api.github.com"
+    abertos = api_github(api, token, "GET", f"/repos/{repo}/pulls?state=open&per_page=50")
+    if any(str(p.get("head", {}).get("ref", "")).startswith(PREFIXO_AJUSTE) for p in abertos or []):
+        raise Erro("pr_aberto", "já existe um PR de ajuste aberto; espere ele ser mesclado ou feche-o")
+    clone = os.path.join(pasta.raiz, "repo")
+    if os.path.isdir(os.path.join(clone, ".git")):
+        git(["remote", "set-url", "origin", url], clone, token, url)
+        git(["fetch", "--depth", "20", "origin", "main"], clone, token, url)
+    else:
+        if os.path.exists(clone):
+            shutil.rmtree(clone)
+        os.makedirs(os.path.dirname(clone), exist_ok=True)
+        git(["clone", "--depth", "20", "--branch", "main", url, clone], pasta.raiz, token, url)
+    git(["reset", "--hard", "origin/main"], clone, token, url)
+    git(["clean", "-fd"], clone, token, url)
+    branch = f"{PREFIXO_AJUSTE}{agora.strftime('%Y%m%d-%H%M%S')}"
+    git(["checkout", "-B", branch, "origin/main"], clone, token, url)
+    arq_diff = os.path.join(pasta.raiz, "ajuste.diff")
+    escrever_atomico(arq_diff, diff if diff.endswith("\n") else diff + "\n")
+    try:
+        git(["apply", "--check", arq_diff], clone, token, url)
+        git(["apply", arq_diff], clone, token, url)
+    finally:
+        try:
+            os.remove(arq_diff)
+        except OSError:
+            pass
+    git(["add", "-A"], clone, token, url)
+    arquivos, adicionadas, total = ler_diff_git(clone, "origin/main", staged=True)
+    erros = validar_ajuste(arquivos, adicionadas, total)
+    if erros:
+        git(["reset", "--hard", "origin/main"], clone, token, url)
+        raise Erro("validacao", "; ".join(erros[:6]))
+    git(["-c", "user.name=Curador do Site", "-c", "user.email=curador-site@tendendo.com", "commit", "-m", f"chore(site): {titulo}"], clone, token, url)
+    git(["push", "origin", f"HEAD:refs/heads/{branch}"], clone, token, url)
+    pr = api_github(api, token, "POST", f"/repos/{repo}/pulls", {
+        "title": f"chore(site): {titulo}", "head": branch, "base": "main",
+        "body": (f"Ajuste simples do site feito pelo Curador ({iso(agora)}).\n\nArquivos: " + ", ".join(f"`{a}`" for a in arquivos) +
+                 f"\nLinhas mudadas: {total}\n\nO auto-merge só acontece se `validar-vitrine` passar (regras de arquivos permitidos, testes e build).")})
+    auto, motivo = ligar_auto_merge(api, token, pr)
+    out("OK|" + json.dumps({"pr": pr.get("html_url"), "arquivos": arquivos, "auto_merge": auto, "aviso": motivo}, ensure_ascii=False))
     return STATUS_OK
 
 
@@ -598,6 +736,14 @@ def executar(args, pasta, lb_factory=cliente_do_ambiente, agora=None, stdin=None
         if not erros:
             out(f"OK|{len(ofertas)} ofertas válidas")
         return STATUS_ERRO if erros else STATUS_OK
+    if cmd == "validar-ajuste":
+        arquivos, adicionadas, total = ler_diff_git(args.repo, args.base)
+        erros = validar_ajuste(arquivos, adicionadas, total)
+        for e in erros:
+            out(f"ERRO|validacao|{e}")
+        if not erros:
+            out(f"OK|ajuste válido: {len(arquivos)} arquivo(s), {total} linha(s)")
+        return STATUS_ERRO if erros else STATUS_OK
     pasta.garantir()
     if cmd == "parar":
         escrever_atomico(pasta.trava, f"{iso(agora)} {args.motivo}\n")
@@ -612,6 +758,8 @@ def executar(args, pasta, lb_factory=cliente_do_ambiente, agora=None, stdin=None
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if cmd == "publicar":
             return publicar(pasta, agora, out)
+        if cmd == "ajustar":
+            return ajustar(pasta, agora, args.titulo, (stdin or sys.stdin).read(), out)
         if cmd == "exportar":
             dados = exportar(lb_factory(), agora, config)
             escrever_atomico(pasta.candidatos, json.dumps(dados, ensure_ascii=False))
@@ -660,6 +808,11 @@ def montar_parser():
     sub.add_parser("propor")
     sub.add_parser("padrao")
     sub.add_parser("publicar")
+    aj = sub.add_parser("ajustar", help="aplica um diff (stdin) em ajuste/..., abre o PR e liga o auto-merge")
+    aj.add_argument("titulo")
+    va = sub.add_parser("validar-ajuste", help="valida o que mudou em relação à base (usado no CI)")
+    va.add_argument("--base", default="origin/main")
+    va.add_argument("--repo", default=".")
     v = sub.add_parser("validar")
     v.add_argument("--ofertas", required=True)
     v.add_argument("--curadoria", required=True)
