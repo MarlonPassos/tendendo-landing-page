@@ -1,26 +1,20 @@
 {
   "destaques_do_dia": [
     "shopee-22194351852",
-    "mercado-livre-MLB22530387",
     "shopee-58261355357",
-    "mercado-livre-MLB74492722",
+    "mercado-livre-MLB22530387",
+    "amazon-B09B8VGCR8",
     "mercado-livre-MLB60728265",
     "mercado-livre-MLB48994134",
-    "shopee-41733257225",
-    "mercado-livre-MLB67197090"
+    "amazon-B07K8XJF9D",
+    "shopee-58267537226"
   ],
   "excluir": [],
-  "colecoes": [
-    {
-      "titulo": "Cozinha e air fryer",
-      "ids": [
-        "shopee-22194351852",
-        "shopee-58261355357",
-        "mercado-livre-MLB22530387",
-        "shopee-18797620270",
-        "shopee-58219014021",
-        "shopee-58218277767"
-      ]
-    }
-  ]
+  "colecoes": [],
+  "limites": {
+    "max_idade_dias": 3,
+    "destaques_min": 6,
+    "destaques_max": 8,
+    "teto_loja_pct": 60
+  }
 }
