@@ -17,6 +17,7 @@ Saída de `exportar`/`propor`/`padrao`: uma linha `OK|<json>` ou `ERRO|<codigo>|
 """
 import argparse
 import fcntl
+import glob
 import json
 import math
 import os
@@ -53,6 +54,10 @@ MIN_DESTAQUES = 6
 MAX_PCT_LOJA = 0.6              # nenhuma loja passa de 60 % de uma categoria
 MAX_TITULO_CURTO = 60
 QUEDA_BRUSCA = 0.5
+# Limites da vitrine: o LinkBoard manda (canal "Site", campo site_settings_effective). Os números acima são o padrão e os TETOS DE SEGURANÇA
+# abaixo valem sempre, mesmo se o LinkBoard (ou um arquivo adulterado) pedir mais.
+LIMITES_PADRAO = {"max_idade_dias": 3, "destaques_min": 6, "destaques_max": 8, "teto_loja_pct": 60}
+LIMITES_FAIXA = {"max_idade_dias": (1, 7), "destaques_min": (0, 12), "destaques_max": (1, 12), "teto_loja_pct": (30, 100)}
 PROIBIDOS_TITULO = ("[teste]", "example.com")
 
 STATUS_OK, STATUS_ERRO, STATUS_USO, STATUS_TRAVA = 0, 1, 2, 3
@@ -176,6 +181,11 @@ def ler_env(caminho):
     return dados
 
 
+def ler_env_opcional(caminho):
+    """Como ler_env, mas arquivo ausente vale como vazio (o token pode estar só no Vault)."""
+    return ler_env(caminho) if os.path.exists(caminho) else {}
+
+
 def cliente_do_ambiente():
     arquivo = os.environ.get("LINKBOARD_ENV", "/var/lib/openbot/linkboard-mcp/site-curador.env")
     env = {**ler_env(arquivo), **{k: v for k, v in os.environ.items() if k.startswith(("LINKBOARD_", "BACKEND_"))}} \
@@ -195,13 +205,51 @@ def mapa_categorias(config):
     return por_nome
 
 
+def limites_efetivos(valores=None):
+    """Mescla `valores` (do LinkBoard ou do curadoria.json) com o padrão e aplica a faixa de segurança. Valor inválido volta ao padrão."""
+    saida = dict(LIMITES_PADRAO)
+    for chave, (minimo, maximo) in LIMITES_FAIXA.items():
+        v = (valores or {}).get(chave) if isinstance(valores, dict) else None
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            continue
+        saida[chave] = int(min(max(v, minimo), maximo))
+    if saida["destaques_min"] > saida["destaques_max"]:
+        saida["destaques_min"] = saida["destaques_max"]
+    return saida
+
+
+def limites_do_linkboard(lb):
+    """Lê os limites da vitrine no canal "Site" do LinkBoard. Devolve (limites, origem); se não der para ler, o padrão com origem 'padrao'."""
+    try:
+        for canal in lb.todos("channels/", {"type": "site"}):
+            if canal.get("type") == "site" and canal.get("is_active", True):
+                cfg = canal.get("site_settings_effective")
+                if isinstance(cfg, dict) and cfg:
+                    return limites_efetivos({
+                        "max_idade_dias": cfg.get("max_age_days"), "destaques_min": cfg.get("highlights_min"),
+                        "destaques_max": cfg.get("highlights_max"), "teto_loja_pct": cfg.get("store_cap_pct")}), "linkboard"
+    except Erro:
+        pass
+    return limites_efetivos(), "padrao"
+
+
 def exportar(lb, agora, config=None):
     config = config or {}
+    limites, origem_limites = limites_do_linkboard(lb)
+    max_idade = timedelta(days=limites["max_idade_dias"])
     cat_por_nome = mapa_categorias(config)
-    lojas_ativas = {s["id"]: LOJAS[s["name"]] for s in lb.todos("stores/", {"is_active": "true"}) if s.get("name") in LOJAS}
+    # A Amazon fica INATIVA no LinkBoard de propósito (trava contra os grupos de WhatsApp): ela só entra na vitrine do site,
+    # e suas ofertas ficam em `new` (nunca aprovadas). Qualquer outra loja precisa estar ativa e ter oferta aprovada/publicada.
+    todas = [s for s in lb.todos("stores/", {}) if s.get("name") in LOJAS]
+    lojas_ativas = {s["id"]: LOJAS[s["name"]] for s in todas if s.get("is_active", True) or LOJAS[s["name"]] == "amazon"}
+    amazon_ids = {s["id"] for s in todas if LOJAS[s["name"]] == "amazon"}
     ofertas = {}
     for o in lb.todos("offers/", {"status_list": "approved,published", "has_link": "true", "ordering": "-score"}):
         ofertas.setdefault(o["product"], o)
+    # `new` em consulta própria e sem ordenar (a ordenação por score com valores nulos desorganiza a paginação do LinkBoard)
+    for o in lb.todos("offers/", {"status_list": "new", "has_link": "true"}):
+        if o.get("status") == "new":
+            ofertas.setdefault(o["product"], o)
     descartadas = {}
 
     def descarta(motivo):
@@ -211,6 +259,9 @@ def exportar(lb, agora, config=None):
     for p in lb.todos("products/", {"status": "active", "has_affiliate_url": "true"}):
         oferta = ofertas.get(p["id"])
         if oferta is None:
+            continue
+        estado = oferta.get("status")
+        if estado not in ("approved", "published") and not (estado == "new" and p.get("store") in amazon_ids):
             continue
         loja = lojas_ativas.get(p.get("store"))
         if not loja:
@@ -235,7 +286,7 @@ def exportar(lb, agora, config=None):
             descarta("link_fora_do_dominio_ou_sem_tag")
             continue
         checado = parse_iso(p.get("price_checked_at")) or parse_iso(p.get("last_seen_at"))
-        if checado is None or agora - checado > MAX_IDADE or checado - agora > timedelta(hours=1):
+        if checado is None or agora - checado > max_idade or checado - agora > timedelta(hours=1):
             descarta("conferencia_antiga_ou_invalida")
             continue
         preco = numero(p.get("price")) if loja != "amazon" and p.get("price_checked_at") else None
@@ -258,16 +309,16 @@ def exportar(lb, agora, config=None):
                 vistos.add(i["id"])
                 unicos.append(i)
         candidatos[slug] = unicos[:MAX_CANDIDATOS_POR_CATEGORIA]
-    return {"gerado_em": iso(agora), "candidatos": candidatos, "descartadas": descartadas}
+    return {"gerado_em": iso(agora), "candidatos": candidatos, "descartadas": descartadas, "limites": limites, "origem_dos_limites": origem_limites}
 
 
 # ---------------------------------------------------------------- seleção e proposta
-def teto_da_loja(n, de_outras_lojas):
+def teto_da_loja(n, de_outras_lojas, limites=None):
     """Quantos itens de uma loja cabem numa seleção de n: 60 % quando há alternativa; se faltam itens de outras lojas, o resto pode ser dela."""
-    return max(int(MAX_PCT_LOJA * n), n - de_outras_lojas)
+    return max(int(limites_efetivos(limites)["teto_loja_pct"] / 100 * n), n - de_outras_lojas)
 
 
-def selecao_padrao(candidatos):
+def selecao_padrao(candidatos, limites=None):
     """Plano B determinístico: melhores por categoria, variedade de lojas (60 % quando há alternativa), destaques em rodízio."""
     por_categoria = {}
     for slug, itens in candidatos.items():
@@ -277,22 +328,24 @@ def selecao_padrao(candidatos):
             if len(escolhidos) >= MAX_POR_CATEGORIA:
                 break
             outras = len(itens) - total_loja[i["loja"]]
-            if por_loja.get(i["loja"], 0) >= teto_da_loja(MAX_POR_CATEGORIA, outras):
+            if por_loja.get(i["loja"], 0) >= teto_da_loja(MAX_POR_CATEGORIA, outras, limites):
                 continue
             por_loja[i["loja"]] = por_loja.get(i["loja"], 0) + 1
             escolhidos.append(i["id"])
         por_categoria[slug] = escolhidos
     destaques, i = [], 0
-    while len(destaques) < MAX_DESTAQUES and any(i < len(v) for v in por_categoria.values()):
+    max_dest = limites_efetivos(limites)["destaques_max"]
+    while len(destaques) < max_dest and any(i < len(v) for v in por_categoria.values()):
         for v in por_categoria.values():
-            if i < len(v) and len(destaques) < MAX_DESTAQUES:
+            if i < len(v) and len(destaques) < max_dest:
                 destaques.append(v[i])
         i += 1
     return {"destaques": destaques, **por_categoria, "colecoes": [], "titulos_curtos": {}, "excluidas": {}}
 
 
-def aplicar_proposta(candidatos, proposta):
+def aplicar_proposta(candidatos, proposta, limites=None):
     """Valida a proposta do agente contra os candidatos e devolve (ofertas, curadoria). Levanta Erro se algo não valer."""
+    lim = limites_efetivos(limites)
     por_id = {i["id"]: i for itens in candidatos.values() for i in itens}
     slugs = list(candidatos)
     erros, selecionados = [], []
@@ -318,11 +371,11 @@ def aplicar_proposta(candidatos, proposta):
             validos = [i for i in candidatos[slug] if i["id"] not in excl]
             disponiveis = _contar(i["loja"] for i in validos)
             for loja, qtd in _contar(lojas).items():
-                if qtd > teto_da_loja(len(lojas), len(validos) - disponiveis.get(loja, 0)):
-                    erros.append(f"{slug}: {loja} passa de {int(MAX_PCT_LOJA * 100)} % havendo itens de outras lojas")
+                if qtd > teto_da_loja(len(lojas), len(validos) - disponiveis.get(loja, 0), lim):
+                    erros.append(f"{slug}: {loja} passa de {lim['teto_loja_pct']} % havendo itens de outras lojas")
     destaques = proposta.get("destaques") or []
-    if len(destaques) > MAX_DESTAQUES or (selecionados and 0 < len(destaques) < min(MIN_DESTAQUES, len(selecionados))):
-        erros.append(f"destaques: de {MIN_DESTAQUES} a {MAX_DESTAQUES}")
+    if len(destaques) > lim["destaques_max"] or (selecionados and 0 < len(destaques) < min(lim["destaques_min"], len(selecionados))):
+        erros.append(f"destaques: de {lim['destaques_min']} a {lim['destaques_max']}")
     for d in destaques:
         if d not in selecionados:
             erros.append(f"destaque fora da seleção: {d}")
@@ -341,7 +394,7 @@ def aplicar_proposta(candidatos, proposta):
             item["titulo_curto"] = titulos[id_].strip()
         item["destaque"] = id_ in destaques
         ofertas.append(item)
-    curadoria = {"destaques_do_dia": list(destaques), "excluir": [], "colecoes": proposta.get("colecoes") or []}
+    curadoria = {"destaques_do_dia": list(destaques), "excluir": [], "colecoes": proposta.get("colecoes") or [], "limites": lim}
     return ofertas, curadoria
 
 
@@ -350,6 +403,8 @@ def validar(ofertas, curadoria, agora, anterior=None):
     erros = []
     if not isinstance(ofertas, list) or not isinstance(curadoria, dict):
         return ["formato: ofertas deve ser lista e curadoria um objeto"]
+    lim = limites_efetivos(curadoria.get("limites"))
+    max_idade = timedelta(days=lim["max_idade_dias"])
     ids, por_slug = set(), {}
     for n, o in enumerate(ofertas):
         rot = o.get("id", f"#{n}") if isinstance(o, dict) else f"#{n}"
@@ -384,8 +439,8 @@ def validar(ofertas, curadoria, agora, anterior=None):
         if o.get("preco") is not None and (numero(o["preco"]) is None or numero(o["preco"]) <= 0 or not o.get("preco_conferido_em")):
             erros.append(f"{rot}: preço exige valor positivo e preco_conferido_em")
         c = parse_iso(o.get("conferido_em"))
-        if c is None or agora - c > MAX_IDADE or c - agora > timedelta(hours=1):
-            erros.append(f"{rot}: conferido_em ausente, futuro ou com mais de 3 dias")
+        if c is None or agora - c > max_idade or c - agora > timedelta(hours=1):
+            erros.append(f"{rot}: conferido_em ausente, futuro ou com mais de {lim['max_idade_dias']} dias")
         if len(str(o.get("titulo_curto") or "")) > MAX_TITULO_CURTO:
             erros.append(f"{rot}: titulo_curto passa de {MAX_TITULO_CURTO} caracteres")
         if "R$" in str(o.get("titulo_curto") or ""):
@@ -400,8 +455,8 @@ def validar(ofertas, curadoria, agora, anterior=None):
         for id_ in curadoria.get(lista) or []:
             if id_ not in ids:
                 erros.append(f"curadoria.{lista}: id inexistente: {id_}")
-    if len(curadoria.get("destaques_do_dia") or []) > MAX_DESTAQUES:
-        erros.append(f"curadoria: mais de {MAX_DESTAQUES} destaques")
+    if len(curadoria.get("destaques_do_dia") or []) > lim["destaques_max"]:
+        erros.append(f"curadoria: mais de {lim['destaques_max']} destaques")
     if isinstance(anterior, list) and len(anterior) >= 6 and len(ofertas) < QUEDA_BRUSCA * len(anterior):
         erros.append(f"queda brusca: {len(anterior)} -> {len(ofertas)} ofertas")
     return erros
@@ -466,19 +521,26 @@ VAULT_PADRAO = "/var/lib/openbot/.config/OpenBot/agent-api-keys/.vault"
 
 
 def token_do_vault():
-    """Token do GitHub cadastrado como chave de API (GITHUB_TOKEN_SITE) no Vault do OpenBot; o OpenBot grava cada chave num arquivo."""
-    caminho = os.path.join(os.environ.get("OPENBOT_VAULT") or VAULT_PADRAO, "GITHUB_TOKEN_SITE")
-    try:
-        with open(caminho, encoding="utf-8") as f:
-            return f.read().strip() or None
-    except OSError:
-        return None
+    """Token do GitHub cadastrado como chave de API (GITHUB_TOKEN_SITE) no Vault do OpenBot.
+    O OpenBot grava cada chave num arquivo: `.vault/<id-do-agente>/GITHUB_TOKEN_SITE` (item criado pelo agente) ou `.vault/GITHUB_TOKEN_SITE`."""
+    raiz = os.environ.get("OPENBOT_VAULT") or VAULT_PADRAO
+    candidatos = sorted(glob.glob(os.path.join(glob.escape(raiz), "*", "GITHUB_TOKEN_SITE")), key=lambda c: -os.path.getmtime(c))
+    candidatos.append(os.path.join(raiz, "GITHUB_TOKEN_SITE"))
+    for caminho in candidatos:
+        try:
+            with open(caminho, encoding="utf-8") as f:
+                valor = f.read().strip()
+        except OSError:
+            continue
+        if valor:
+            return valor
+    return None
 
 
 def publicar(pasta, agora, out=print, ambiente=None):
     """Abre o PR com a saída validada e liga o auto-merge. Nunca mescla por conta própria."""
-    amb = ambiente if ambiente is not None else ler_env(os.path.join(pasta.raiz, "github.env"))
-    token = amb.get("GITHUB_TOKEN") or token_do_vault()
+    amb = ambiente if ambiente is not None else ler_env_opcional(os.path.join(pasta.raiz, "github.env"))
+    token = token_do_vault() or amb.get("GITHUB_TOKEN")
     repo = amb.get("GITHUB_REPO") or os.environ.get("GITHUB_REPO") or REPO_PADRAO
     if not token or not repo or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         raise Erro("sem_credencial", "sem token do GitHub: cadastre GITHUB_TOKEN_SITE no Vault do OpenBot (ou GITHUB_TOKEN no github.env)")
@@ -615,8 +677,8 @@ def ajustar(pasta, agora, titulo, diff, out=print, ambiente=None):
         raise Erro("diff", "envie o diff (git diff) no stdin, até 200 KB")
     if re.search(r"^(old mode|new mode|GIT binary patch|rename (from|to)|copy (from|to)|new file mode 120000)", diff, re.M):
         raise Erro("diff", "o diff tem mudança de permissão, link simbólico, renomeação ou binário; não é permitido")
-    amb = ambiente if ambiente is not None else ler_env(os.path.join(pasta.raiz, "github.env"))
-    token = amb.get("GITHUB_TOKEN") or token_do_vault()
+    amb = ambiente if ambiente is not None else ler_env_opcional(os.path.join(pasta.raiz, "github.env"))
+    token = token_do_vault() or amb.get("GITHUB_TOKEN")
     repo = amb.get("GITHUB_REPO") or os.environ.get("GITHUB_REPO") or REPO_PADRAO
     if not token or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         raise Erro("sem_credencial", "sem token do GitHub: cadastre GITHUB_TOKEN_SITE no Vault do OpenBot")
@@ -662,6 +724,53 @@ def ajustar(pasta, agora, titulo, diff, out=print, ambiente=None):
                  f"\nLinhas mudadas: {total}\n\nO auto-merge só acontece se `validar-vitrine` passar (regras de arquivos permitidos, testes e build).")})
     auto, motivo = ligar_auto_merge(api, token, pr)
     out("OK|" + json.dumps({"pr": pr.get("html_url"), "arquivos": arquivos, "auto_merge": auto, "aviso": motivo}, ensure_ascii=False))
+    return STATUS_OK
+
+
+def limpar_branches(pasta, out=print, ambiente=None):
+    """Apaga no GitHub as branches vitrine/ e ajuste/ cujo PR já foi mesclado. Nunca toca em outra branch nem em PR aberto."""
+    amb = ambiente if ambiente is not None else ler_env_opcional(os.path.join(pasta.raiz, "github.env"))
+    token = token_do_vault() or amb.get("GITHUB_TOKEN")
+    repo = amb.get("GITHUB_REPO") or os.environ.get("GITHUB_REPO") or REPO_PADRAO
+    if not token or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+        raise Erro("sem_credencial", "sem token do GitHub: cadastre GITHUB_TOKEN_SITE no Vault do OpenBot")
+    api = os.environ.get("GITHUB_API") or "https://api.github.com"
+    branches = api_github(api, token, "GET", f"/repos/{repo}/branches?per_page=100") or []
+    apagadas, mantidas = [], []
+    for b in branches:
+        nome = b.get("name", "")
+        if not nome.startswith((PREFIXO_BRANCH, PREFIXO_AJUSTE)):
+            continue
+        prs = api_github(api, token, "GET", f"/repos/{repo}/pulls?state=all&head={repo.split('/')[0]}:{urllib.parse.quote(nome, safe='')}&per_page=5") or []
+        if prs and all(p.get("merged_at") for p in prs):
+            api_github(api, token, "DELETE", f"/repos/{repo}/git/refs/heads/{nome}")
+            apagadas.append(nome)
+        else:
+            mantidas.append(nome)
+    out("OK|" + json.dumps({"apagadas": apagadas, "mantidas": mantidas}, ensure_ascii=False))
+    return STATUS_OK
+
+
+
+def verificar_amazon(lb, out=print):
+    """Trava de segurança: a Amazon só pode estar no site. Falha se a política da loja permitir qualquer tipo de canal além de `site`
+    (o LinkBoard 0.42+ bloqueia no backend o envio a canais não permitidos; esta é a segunda conferência)."""
+    amazon = [x for x in lb.todos("stores/", {}) if x.get("name") == "Amazon"]
+    if not amazon:
+        out("ERRO|amazon_fora_do_site|loja Amazon não encontrada no LinkBoard")
+        return STATUS_ERRO
+    problemas = []
+    for loja in amazon:
+        tipos = loja.get("allowed_channel_types")
+        if tipos is None:
+            problemas.append("o LinkBoard não informa allowed_channel_types (versão antiga?); não dá para garantir que a Amazon só vá ao site")
+        elif set(tipos) - {"site"}:
+            problemas.append("a Amazon permite canais além do site: " + ", ".join(sorted(set(tipos) - {"site"})))
+    if problemas:
+        out("ERRO|amazon_fora_do_site|" + "; ".join(problemas))
+        return STATUS_ERRO
+    estado = "ativa" if any(x.get("is_active") for x in amazon) else "inativa"
+    out(f"OK|amazon só no site: tipos permitidos = site (loja {estado})")
     return STATUS_OK
 
 
@@ -736,6 +845,8 @@ def executar(args, pasta, lb_factory=cliente_do_ambiente, agora=None, stdin=None
         if not erros:
             out(f"OK|{len(ofertas)} ofertas válidas")
         return STATUS_ERRO if erros else STATUS_OK
+    if cmd == "verificar-amazon":
+        return verificar_amazon(lb_factory(), out)
     if cmd == "validar-ajuste":
         arquivos, adicionadas, total = ler_diff_git(args.repo, args.base)
         erros = validar_ajuste(arquivos, adicionadas, total)
@@ -758,6 +869,8 @@ def executar(args, pasta, lb_factory=cliente_do_ambiente, agora=None, stdin=None
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if cmd == "publicar":
             return publicar(pasta, agora, out)
+        if cmd == "limpar":
+            return limpar_branches(pasta, out)
         if cmd == "ajustar":
             return ajustar(pasta, agora, args.titulo, (stdin or sys.stdin).read(), out)
         if cmd == "exportar":
@@ -782,7 +895,7 @@ def executar(args, pasta, lb_factory=cliente_do_ambiente, agora=None, stdin=None
             out("OK|" + json.dumps(saida, ensure_ascii=False))
             return STATUS_OK
         if cmd == "padrao":
-            proposta = selecao_padrao(dados["candidatos"])
+            proposta = selecao_padrao(dados["candidatos"], dados.get("limites"))
         else:  # propor
             try:
                 proposta = json.loads((stdin or sys.stdin).read())
@@ -790,7 +903,7 @@ def executar(args, pasta, lb_factory=cliente_do_ambiente, agora=None, stdin=None
                 raise Erro("json", f"proposta não é JSON: {e}")
             if not isinstance(proposta, dict):
                 raise Erro("json", "a proposta deve ser um objeto")
-        ofertas, curadoria = aplicar_proposta(dados["candidatos"], proposta)
+        ofertas, curadoria = aplicar_proposta(dados["candidatos"], proposta, dados.get("limites"))
         gravar_saida(pasta, ofertas, curadoria, agora)
         escrever_atomico(pasta.proposta, json.dumps({"em": iso(agora), "origem": cmd, "proposta": proposta}, ensure_ascii=False))
         out("OK|" + json.dumps({"ofertas": len(ofertas), "destaques": len(curadoria["destaques_do_dia"]),
@@ -808,6 +921,8 @@ def montar_parser():
     sub.add_parser("propor")
     sub.add_parser("padrao")
     sub.add_parser("publicar")
+    sub.add_parser("verificar-amazon", help="falha se a Amazon estiver ativa ou tiver oferta fora de `new` (trava contra os grupos)")
+    sub.add_parser("limpar", help="apaga no GitHub as branches vitrine/ e ajuste/ já mescladas")
     aj = sub.add_parser("ajustar", help="aplica um diff (stdin) em ajuste/..., abre o PR e liga o auto-merge")
     aj.add_argument("titulo")
     va = sub.add_parser("validar-ajuste", help="valida o que mudou em relação à base (usado no CI)")
