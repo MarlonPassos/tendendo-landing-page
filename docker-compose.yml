@@ -4,7 +4,7 @@ services:
       context: .
       args:
         SITE_URL: ${SITE_URL:-https://tendendo.com}
-        CONTACT_EMAIL: ${CONTACT_EMAIL:-tendendo.oficial@gmail.com}
+        CONTACT_EMAIL: ${CONTACT_EMAIL:-contato@tendendo.com}
         FACEBOOK_URL: ${FACEBOOK_URL:-}
         NEXT_PUBLIC_ALLOWED_CAMPAIGNS: ${NEXT_PUBLIC_ALLOWED_CAMPAIGNS:-}
         NEXT_PUBLIC_META_PIXEL_ID: ${NEXT_PUBLIC_META_PIXEL_ID:-}

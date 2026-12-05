@@ -1,6 +1,6 @@
 export const site = {
   url: new URL(process.env.SITE_URL || 'https://tendendo.com'),
-  email: process.env.CONTACT_EMAIL || 'tendendo.oficial@gmail.com',
+  email: process.env.CONTACT_EMAIL || 'contato@tendendo.com',
   facebook: process.env.FACEBOOK_URL || 'https://www.facebook.com/tendendo',
   pinterest: process.env.PINTEREST_URL || 'https://br.pinterest.com/tendendooficial/',
   title: 'Tendendo | Tendências, novidades e grupos de ofertas no WhatsApp',

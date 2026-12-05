@@ -120,7 +120,7 @@ Fechamento: “Tendendo — Descubra. Acompanhe. Aproveite.”
 - Marca e assinatura “Tendências, tecnologia, novidades e ofertas.”
 - Site: https://tendendo.com
 - Facebook: “Página Tendendo” — **não inventar URL**; exibir somente quando URL for configurada.
-- Contato: mailto:tendendo.oficial@gmail.com
+- Contato: mailto:contato@tendendo.com
 - Links: Sobre o Tendendo, Política de Privacidade, Termos de Uso, Transparência sobre Links de Afiliados, Contato.
 - Criar páginas simples e honestas para Política de Privacidade, Termos e Afiliados, com campos editáveis e marcação de revisão jurídica; **não apresentar textos gerados como parecer jurídico**.
 
