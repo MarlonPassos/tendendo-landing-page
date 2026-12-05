@@ -4,7 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 ARG SITE_URL=https://tendendo.com
-ARG CONTACT_EMAIL=tendendo.oficial@gmail.com
+ARG CONTACT_EMAIL=contato@tendendo.com
 ARG FACEBOOK_URL
 ARG NEXT_PUBLIC_ALLOWED_CAMPAIGNS
 ARG NEXT_PUBLIC_META_PIXEL_ID
