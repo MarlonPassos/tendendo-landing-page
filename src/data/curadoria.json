@@ -1,35 +1,16 @@
 {
   "destaques_do_dia": [
     "mercado-livre-MLB45070708",
-    "shopee-19497608994",
-    "amazon-B0GVT89H5W",
-    "mercado-livre-MLB61529698",
+    "shopee-22795185927",
+    "mercado-livre-MLB78332514",
     "amazon-B0HB7NS9RM",
-    "mercado-livre-MLB73954562",
     "mercado-livre-MLB48994134",
-    "shopee-16386127676"
+    "mercado-livre-MLB40556904",
+    "shopee-58202719586",
+    "mercado-livre-MLB66908038"
   ],
   "excluir": [],
-  "colecoes": [
-    {
-      "slug": "cozinha",
-      "titulo": "Cozinha prática",
-      "ids": [
-        "mercado-livre-MLB45070708",
-        "mercado-livre-4076490585",
-        "shopee-22794880529",
-        "mercado-livre-MLB64883205"
-      ]
-    },
-    {
-      "slug": "camping",
-      "titulo": "Camping e aventura",
-      "ids": [
-        "mercado-livre-MLB80136177",
-        "mercado-livre-MLB73954562"
-      ]
-    }
-  ],
+  "colecoes": [],
   "limites": {
     "max_idade_dias": 3,
     "destaques_min": 6,
